@@ -29,7 +29,7 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 st.markdown('<div class="main-title">🐍 Labirinto das Cobrinhas</div>', unsafe_allow_html=True)
-st.markdown('<div class="subtitle">Joystick / Setas: Mover | Tecla A: Trocar Cor | Tecla B: Reiniciar</div>', unsafe_allow_html=True)
+st.markdown('<div class="subtitle">Joystick 8 Direções / Setas: Mover | Tecla A: Trocar Cor | Tecla B: Reiniciar</div>', unsafe_allow_html=True)
 
 # Estado da sessão com Pandas para registrar dados do jogo
 if "historico" not in st.session_state:
@@ -41,7 +41,7 @@ if "historico" not in st.session_state:
 with st.sidebar:
     st.header("🎮 Controles")
     st.markdown("""
-- **🕹️ Joystick Virtual** ou **⬆️ ⬇️ ⬅️ ➡️**: Movimentar a cobrinha
+- **🕹️ Joystick Virtual (8 direções)** ou **⬆️ ⬇️ ⬅️ ➡️**: Movimentar a cobrinha (inclui diagonais pelo joystick)
 - **Botão / Tecla A**: Trocar a cor da cobrinha
 - **Botão / Tecla B**: Reiniciar o jogo imediatamente
     """)
@@ -60,7 +60,7 @@ with st.sidebar:
     st.header("🎨 Paleta de Cores (Tecla A)")
     st.caption("Verde Esmeralda → Azul Neon → Roxo → Laranja → Rosa")
 
-# Componente HTML5/JS embutido no Streamlit com visual de labirinto 3D + Joystick
+# Componente HTML5/JS embutido no Streamlit com tela maior, visual 3D e movimentação em 8 direções
 game_html = """
 <!DOCTYPE html>
 <html lang="pt-BR">
@@ -70,7 +70,7 @@ game_html = """
   * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
   body {
     margin: 0;
-    padding: 10px;
+    padding: 12px;
     background: #0e1117;
     color: #fff;
     display: flex;
@@ -81,28 +81,28 @@ game_html = """
     -webkit-user-select: none;
   }
   .hud {
-    width: 480px;
+    width: 600px;
     max-width: 100%;
     display: flex;
     justify-content: space-between;
     align-items: center;
     background: #1c212b;
-    padding: 10px 18px;
+    padding: 12px 20px;
     border-radius: 10px;
-    margin-bottom: 12px;
+    margin-bottom: 14px;
     border: 1px solid #2d3545;
     box-shadow: 0 4px 12px rgba(0,0,0,0.4);
   }
-  .score-box { font-size: 1.2rem; font-weight: bold; color: #2ecc71; }
+  .score-box { font-size: 1.25rem; font-weight: bold; color: #2ecc71; }
   .color-badge {
-    font-size: 0.9rem;
-    padding: 4px 10px;
+    font-size: 0.95rem;
+    padding: 4px 12px;
     border-radius: 20px;
     background: #2c3e50;
   }
   .canvas-wrapper {
     position: relative;
-    perspective: 800px;
+    perspective: 900px;
   }
   canvas {
     background: #141923;
@@ -130,11 +130,11 @@ game_html = """
   }
   .overlay h2 {
     color: #e74c3c;
-    font-size: 2.2rem;
+    font-size: 2.4rem;
     margin: 0 0 10px 0;
   }
   .overlay p {
-    font-size: 1.2rem;
+    font-size: 1.25rem;
     margin: 0 0 20px 0;
     color: #ecf0f1;
   }
@@ -155,10 +155,10 @@ game_html = """
 
   /* Painel do Controle / Joystick */
   .controller {
-    width: 480px;
+    width: 600px;
     max-width: 100%;
     margin-top: 18px;
-    padding: 14px 28px;
+    padding: 14px 32px;
     background: #1c212b;
     border: 1px solid #2d3545;
     border-radius: 20px;
@@ -170,8 +170,8 @@ game_html = """
 
   .joystick-base {
     position: relative;
-    width: 112px;
-    height: 112px;
+    width: 120px;
+    height: 120px;
     border-radius: 50%;
     background: radial-gradient(circle at center, #141923 40%, #242b38 100%);
     border: 3px solid #34495e;
@@ -186,8 +186,8 @@ game_html = """
     cursor: grabbing;
   }
   .joystick-stick {
-    width: 46px;
-    height: 46px;
+    width: 48px;
+    height: 48px;
     border-radius: 50%;
     background: radial-gradient(circle at 35% 35%, #4cd180, #1e8449);
     border: 2px solid #2ecc71;
@@ -206,12 +206,12 @@ game_html = """
     align-items: center;
   }
   .action-btn {
-    width: 58px;
-    height: 58px;
+    width: 62px;
+    height: 62px;
     border-radius: 50%;
     border: none;
     color: #fff;
-    font-size: 1.2rem;
+    font-size: 1.25rem;
     font-weight: bold;
     cursor: pointer;
     display: flex;
@@ -221,7 +221,7 @@ game_html = """
     transition: transform 0.08s ease, box-shadow 0.08s ease;
   }
   .action-btn span {
-    font-size: 0.65rem;
+    font-size: 0.68rem;
     font-weight: normal;
     opacity: 0.9;
   }
@@ -251,11 +251,11 @@ game_html = """
 <div class="hud">
   <div class="score-box">Placar: <span id="score">0</span></div>
   <div class="color-badge" id="colorName">Cor: Verde</div>
-  <div style="font-size: 0.9rem; color: #bdc3c7;">Recorde: <span id="highScore">0</span></div>
+  <div style="font-size: 0.95rem; color: #bdc3c7;">Recorde: <span id="highScore">0</span></div>
 </div>
 
 <div class="canvas-wrapper">
-  <canvas id="gameCanvas" width="480" height="480" tabindex="0"></canvas>
+  <canvas id="gameCanvas" width="600" height="600" tabindex="0"></canvas>
   <div class="overlay" id="gameOverOverlay">
     <h2>Fim de Jogo!</h2>
     <p>Placar Final: <strong id="finalScore">0</strong></p>
@@ -264,7 +264,7 @@ game_html = """
 </div>
 
 <div class="controller">
-  <div class="joystick-base" id="joystickBase" aria-label="Joystick direcional">
+  <div class="joystick-base" id="joystickBase" aria-label="Joystick direcional de 8 direções">
     <div class="joystick-stick" id="joystickStick"></div>
   </div>
   <div class="action-buttons">
@@ -279,7 +279,7 @@ game_html = """
   </div>
 </div>
 
-<div class="hint">Arraste o <b>joystick</b> ou use as <b>Setas</b> • <b>A</b> (cor) e <b>B</b> (reiniciar)</div>
+<div class="hint">Arraste o <b>joystick</b> em 8 direções ou use as <b>Setas</b> • <b>A</b> (cor) e <b>B</b> (reiniciar)</div>
 
 <script>
   const canvas = document.getElementById("gameCanvas");
@@ -290,7 +290,7 @@ game_html = """
   const colorNameEl = document.getElementById("colorName");
   const overlay = document.getElementById("gameOverOverlay");
 
-  const GRID = 20;
+  const GRID = 24;
   const TILE = canvas.width / GRID;
 
   const COLORS = [
@@ -303,12 +303,12 @@ game_html = """
 
   const FRUITS = ["🍎", "🍌", "🍇", "🍓", "🍊"];
 
-  // Paredes internas simples do labirinto (evitam o centro inicial)
+  // Paredes internas ajustadas para a grade 24x24 (evitam o centro inicial)
   const WALLS = [
-    {x: 4, y: 4}, {x: 5, y: 4}, {x: 6, y: 4},
-    {x: 13, y: 4}, {x: 14, y: 4}, {x: 15, y: 4},
-    {x: 4, y: 15}, {x: 5, y: 15}, {x: 6, y: 15},
-    {x: 13, y: 15}, {x: 14, y: 15}, {x: 15, y: 15}
+    {x: 5, y: 5}, {x: 6, y: 5}, {x: 7, y: 5},
+    {x: 16, y: 5}, {x: 17, y: 5}, {x: 18, y: 5},
+    {x: 5, y: 18}, {x: 6, y: 18}, {x: 7, y: 18},
+    {x: 16, y: 18}, {x: 17, y: 18}, {x: 18, y: 18}
   ];
 
   let snake, dx, dy, nextDx, nextDy, fruit, score, highScore = 0;
@@ -316,12 +316,12 @@ game_html = """
   let gameOver = false;
   let loopInterval;
 
+  // Permite 8 direções (dx, dy em {-1, 0, 1}), evitando reversão direta de 180°
   function setDirection(dirX, dirY) {
-    if (dirX !== 0 && dx === 0) {
+    if (dirX === 0 && dirY === 0) return;
+    const isDirectReverse = (dirX === -dx && dirY === -dy);
+    if (!isDirectReverse) {
       nextDx = dirX;
-      nextDy = 0;
-    } else if (dirY !== 0 && dy === 0) {
-      nextDx = 0;
       nextDy = dirY;
     }
   }
@@ -347,9 +347,9 @@ game_html = """
 
   function resetGame() {
     snake = [
-      { x: 10, y: 10 },
-      { x: 9, y: 10 },
-      { x: 8, y: 10 }
+      { x: 12, y: 12 },
+      { x: 11, y: 12 },
+      { x: 10, y: 12 }
     ];
     dx = 1; dy = 0;
     nextDx = 1; nextDy = 0;
@@ -466,8 +466,8 @@ game_html = """
       if (index === 0) {
         ctx.fillStyle = "#fff";
         ctx.beginPath();
-        ctx.arc(px + TILE * 0.35, py + TILE * 0.35, 2.5, 0, Math.PI * 2);
-        ctx.arc(px + TILE * 0.65, py + TILE * 0.35, 2.5, 0, Math.PI * 2);
+        ctx.arc(px + TILE * 0.35, py + TILE * 0.35, 2.8, 0, Math.PI * 2);
+        ctx.arc(px + TILE * 0.65, py + TILE * 0.35, 2.8, 0, Math.PI * 2);
         ctx.fill();
       }
     });
@@ -478,7 +478,7 @@ game_html = """
     draw();
   }
 
-  // Controle por teclado
+  // Controle por teclado (setas + diagonais combinadas com Shift/WASD)
   window.addEventListener("keydown", (e) => {
     const key = e.key.toLowerCase();
 
@@ -490,6 +490,10 @@ game_html = """
     else if (key === "arrowdown") setDirection(0, 1);
     else if (key === "arrowleft") setDirection(-1, 0);
     else if (key === "arrowright") setDirection(1, 0);
+    else if (key === "q") setDirection(-1, -1); // Diagonal superior esquerda
+    else if (key === "e") setDirection(1, -1);  // Diagonal superior direita
+    else if (key === "z") setDirection(-1, 1);  // Diagonal inferior esquerda
+    else if (key === "c") setDirection(1, 1);   // Diagonal inferior direita
     else if (key === "a") changeColor();
     else if (key === "b") resetGame();
   });
@@ -498,11 +502,11 @@ game_html = """
   document.getElementById("btnA").addEventListener("click", changeColor);
   document.getElementById("btnB").addEventListener("click", resetGame);
 
-  // Lógica do Joystick Virtual (funciona com mouse e touch via Pointer Events)
+  // Lógica do Joystick Virtual em 8 direções (setores de 45°)
   const joyBase = document.getElementById("joystickBase");
   const joyStick = document.getElementById("joystickStick");
   let isDragging = false;
-  let maxRadius = 32;
+  let maxRadius = 35;
 
   function handleJoystickMove(clientX, clientY) {
     const rect = joyBase.getBoundingClientRect();
@@ -520,12 +524,26 @@ game_html = """
 
     joyStick.style.transform = `translate(${deltaX}px, ${deltaY}px)`;
 
-    // Zona morta mínima para evitar trocas acidentais
     if (distance > 12) {
-      if (Math.abs(deltaX) > Math.abs(deltaY)) {
-        setDirection(deltaX > 0 ? 1 : -1, 0);
-      } else {
-        setDirection(0, deltaY > 0 ? 1 : -1);
+      // Ângulo em graus: 0° = direita, 90° = baixo, ±180° = esquerda, -90° = cima
+      const angleDeg = (Math.atan2(deltaY, deltaX) * 180) / Math.PI;
+      const sector = Math.round(angleDeg / 45);
+
+      const directionMap = {
+        0:  [1, 0],   // Direita (→)
+        1:  [1, 1],   // Diagonal inferior direita (↘)
+        2:  [0, 1],   // Baixo (↓)
+        3:  [-1, 1],  // Diagonal inferior esquerda (↙)
+        4:  [-1, 0],  // Esquerda (←)
+        "-4": [-1, 0],// Esquerda (←)
+        "-3": [-1, -1],// Diagonal superior esquerda (↖)
+        "-2": [0, -1],// Cima (↑)
+        "-1": [1, -1] // Diagonal superior direita (↗)
+      };
+
+      const chosen = directionMap[sector];
+      if (chosen) {
+        setDirection(chosen[0], chosen[1]);
       }
     }
   }
@@ -558,5 +576,5 @@ game_html = """
 </html>
 """
 
-# Renderiza o jogo dentro da página Streamlit (altura ajustada para incluir o joystick)
-components.html(game_html, height=760)
+# Renderiza o jogo dentro da página Streamlit com área maior para o tabuleiro de 600x600 e controle
+components.html(game_html, height=900)
