@@ -1,312 +1,386 @@
-import os
-import random
-import time
-import io
-import base64
-
-# Configura o pygame para rodar em modo headless (sem janela nativa) em servidores web/GitHub/Streamlit Cloud
-os.environ["SDL_VIDEODRIVER"] = "dummy"
-
-import pygame
 import streamlit as st
 import streamlit.components.v1 as components
-from PIL import Image
+import pandas as pd
 
-# Importacao opcional do Panda3D (com fallback automatico para servidores cloud sem GPU/OpenGL)
-try:
-    from panda3d.core import Vec3, Vec4
-    PANDA3D_DISPONIVEL = True
-except Exception:
-    PANDA3D_DISPONIVEL = False
-
-# ==========================================
-# CONFIGURACOES GERAIS E CONSTANTES
-# ==========================================
+# Configuração da página
 st.set_page_config(
     page_title="Labirinto das Cobrinhas",
     page_icon="🐍",
-    layout="centered",
-    initial_sidebar_state="collapsed"
+    layout="centered"
 )
 
-GRID_W, GRID_H = 20, 16
-CELL_SIZE = 28
-WIDTH, HEIGHT = GRID_W * CELL_SIZE, GRID_H * CELL_SIZE
+# Estilo visual
+st.markdown("""
+    <style>
+        .main-title {
+            text-align: center;
+            color: #2ecc71;
+            font-size: 2.5rem;
+            font-weight: bold;
+            margin-bottom: 0;
+        }
+        .subtitle {
+            text-align: center;
+            color: #95a5a6;
+            margin-top: 0;
+            margin-bottom: 1.5rem;
+        }
+    </style>
+""", unsafe_allow_html=True)
 
-SNAKE_PALETTES = [
-    {"nome": "Esmeralda", "cabeca": (16, 185, 129), "corpo": (5, 150, 105)},
-    {"nome": "Ciano Neon", "cabeca": (6, 182, 212), "corpo": (14, 116, 144)},
-    {"nome": "Ambar", "cabeca": (245, 158, 11), "corpo": (180, 83, 9)},
-    {"nome": "Violeta", "cabeca": (139, 92, 246), "corpo": (91, 33, 182)},
-    {"nome": "Rosa", "cabeca": (244, 63, 94), "corpo": (190, 18, 60)},
-]
+st.markdown('<div class="main-title">🐍 Labirinto das Cobrinhas</div>', unsafe_allow_html=True)
+st.markdown('<div class="subtitle">Setas: Mover | Tecla A: Trocar Cor | Tecla B: Reiniciar</div>', unsafe_allow_html=True)
 
-# Frutas variadas: (cor_principal, cor_folha, nome)
-FRUITS = [
-    ((239, 68, 68), (34, 197, 94), "Maca"),
-    ((250, 204, 21), (132, 204, 22), "Banana"),
-    ((249, 115, 22), (22, 163, 74), "Laranja"),
-    ((168, 85, 247), (74, 222, 128), "Uva"),
-    ((236, 72, 153), (34, 197, 94), "Morango"),
-]
+# Estado da sessão com Pandas para registrar dados do jogo
+if "historico" not in st.session_state:
+    st.session_state.historico = pd.DataFrame(
+        columns=["Modo", "Frutas Disponíveis", "Status"]
+    )
 
-# Paredes do labirinto (coordenadas em grid)
-def gerar_paredes():
-    paredes = set()
-    for x in range(4, 9):
-        paredes.add((x, 4))
-        paredes.add((x, 11))
-    for x in range(11, 16):
-        paredes.add((x, 4))
-        paredes.add((x, 11))
-    for y in range(6, 10):
-        paredes.add((2, y))
-        paredes.add((17, y))
-    return paredes
+# Barra lateral com informações das frutas e controles
+with st.sidebar:
+    st.header("🎮 Controles")
+    st.markdown("""
+    - **⬆️ ⬇️ ⬅️ ➡️**: Movimentar a cobrinha
+    - **A**: Trocar a cor da cobrinha
+    - **B**: Reiniciar o jogo imediatamente
+    """)
+    st.divider()
+    st.header("🍎 Frutas Variadas (1 pt cada)")
+    df_frutas = pd.DataFrame([
+        {"Fruta": "🍎 Maçã", "Pontos": 1, "Efeito": "Cresce +1"},
+        {"Fruta": "🍌 Banana", "Pontos": 1, "Efeito": "Cresce +1"},
+        {"Fruta": "🍇 Uva", "Pontos": 1, "Efeito": "Cresce +1"},
+        {"Fruta": "🍓 Morango", "Pontos": 1, "Efeito": "Cresce +1"},
+        {"Fruta": "🍊 Laranja", "Pontos": 1, "Efeito": "Cresce +1"},
+    ])
+    st.dataframe(df_frutas, hide_index=True, use_container_width=True)
 
-WALLS = gerar_paredes()
+    st.divider()
+    st.header("🎨 Paleta de Cores (Tecla A)")
+    st.caption("Verde Esmeralda → Azul Neon → Roxo → Laranja → Rosa")
 
-# ==========================================
-# INICIALIZACAO DO PYGAME E ESTADO
-# ==========================================
-@st.cache_resource
-def init_pygame():
-    pygame.init()
-    return pygame.Surface((WIDTH, HEIGHT))
+# Componente HTML5/JS embutido no Streamlit com visual de labirinto 3D (sombras e relevo)
+game_html = """
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+  body {
+    margin: 0;
+    padding: 10px;
+    background: #0e1117;
+    color: #fff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+  .hud {
+    width: 480px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #1c212b;
+    padding: 10px 18px;
+    border-radius: 10px;
+    margin-bottom: 12px;
+    border: 1px solid #2d3545;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+  }
+  .score-box { font-size: 1.2rem; font-weight: bold; color: #2ecc71; }
+  .color-badge {
+    font-size: 0.9rem;
+    padding: 4px 10px;
+    border-radius: 20px;
+    background: #2c3e50;
+  }
+  .canvas-wrapper {
+    position: relative;
+    perspective: 800px;
+  }
+  canvas {
+    background: #141923;
+    border: 4px solid #34495e;
+    border-radius: 8px;
+    box-shadow: 0 18px 35px rgba(0,0,0,0.65);
+    transform: rotateX(8deg);
+    transition: transform 0.2s ease;
+    outline: none;
+  }
+  .overlay {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background: rgba(14, 17, 23, 0.88);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    text-align: center;
+    z-index: 10;
+  }
+  .overlay h2 {
+    color: #e74c3c;
+    font-size: 2.2rem;
+    margin: 0 0 10px 0;
+  }
+  .overlay p {
+    font-size: 1.2rem;
+    margin: 0 0 20px 0;
+    color: #ecf0f1;
+  }
+  .btn-restart {
+    background: #2ecc71;
+    color: #0e1117;
+    border: none;
+    padding: 12px 28px;
+    font-size: 1.1rem;
+    font-weight: bold;
+    border-radius: 8px;
+    cursor: pointer;
+    box-shadow: 0 4px 0 #27ae60;
+    transition: all 0.1s ease;
+  }
+  .btn-restart:hover { background: #27ae60; color: #fff; }
+  .btn-restart:active { transform: translateY(3px); box-shadow: none; }
+  .hint {
+    margin-top: 12px;
+    font-size: 0.85rem;
+    color: #95a5a6;
+  }
+</style>
+</head>
+<body>
 
-SURFACE = init_pygame()
+<div class="hud">
+  <div class="score-box">Placar: <span id="score">0</span></div>
+  <div class="color-badge" id="colorName">Cor: Verde</div>
+  <div style="font-size: 0.9rem; color: #bdc3c7;">Recorde: <span id="highScore">0</span></div>
+</div>
 
-def spawn_fruit(snake):
-    ocupado = set(snake) | WALLS
-    livres = [(x, y) for x in range(GRID_W) for y in range(GRID_H) if (x, y) not in ocupado]
-    pos = random.choice(livres) if livres else (0, 0)
-    info = random.choice(FRUITS)
-    return pos, info
+<div class="canvas-wrapper">
+  <canvas id="gameCanvas" width="480" height="480" tabindex="0"></canvas>
+  <div class="overlay" id="gameOverOverlay">
+    <h2>Fim de Jogo!</h2>
+    <p>Placar Final: <strong id="finalScore">0</strong></p>
+    <button class="btn-restart" onclick="resetGame()">🔄 Reiniciar Jogo (B)</button>
+  </div>
+</div>
 
-def novo_jogo():
-    cx, cy = GRID_W // 2, GRID_H // 2
-    st.session_state.snake = [(cx, cy), (cx - 1, cy), (cx - 2, cy)]
-    st.session_state.direction = (1, 0)
-    st.session_state.next_direction = (1, 0)
-    st.session_state.score = 0
-    st.session_state.color_idx = st.session_state.get("color_idx", 0)
-    st.session_state.game_over = False
-    st.session_state.last_tick = time.time()
-    st.session_state.fruit_pos, st.session_state.fruit_info = spawn_fruit(st.session_state.snake)
+<div class="hint">Clique no tabuleiro se as teclas não responderem • Use <b>Setas</b>, <b>A</b> (cor) e <b>B</b> (reiniciar)</div>
 
-if "snake" not in st.session_state:
-    novo_jogo()
+<script>
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+  const scoreEl = document.getElementById("score");
+  const highScoreEl = document.getElementById("highScore");
+  const finalScoreEl = document.getElementById("finalScore");
+  const colorNameEl = document.getElementById("colorName");
+  const overlay = document.getElementById("gameOverOverlay");
 
-def aplicar_efeito_profundidade_3d(cor_rgb, fator=0.72):
-    """Usa Panda3D Vec3 quando disponivel para calcular o sombreamento 3D das pecas."""
-    if PANDA3D_DISPONIVEL:
-        v = Vec3(cor_rgb[0], cor_rgb[1], cor_rgb[2]) * fator
-        return (int(max(0, min(255, v.x))), int(max(0, min(255, v.y))), int(max(0, min(255, v.z))))
-    return tuple(int(max(0, min(255, c * fator))) for c in cor_rgb)
+  const GRID = 20;
+  const TILE = canvas.width / GRID;
 
-# ==========================================
-# RENDERIZACAO COM PYGAME + SOMBREAMENTO 3D
-# ==========================================
-def render_frame():
-    SURFACE.fill((15, 23, 42))
+  const COLORS = [
+    { name: "Verde", head: "#2ecc71", body: "#27ae60", border: "#1e8449" },
+    { name: "Azul Neon", head: "#3498db", body: "#2980b9", border: "#1f618d" },
+    { name: "Roxo", head: "#9b59b6", body: "#8e44ad", border: "#6c3483" },
+    { name: "Laranja", head: "#e67e22", body: "#d35400", border: "#a04000" },
+    { name: "Rosa", head: "#ff6b9d", body: "#e84393", border: "#b33971" }
+  ];
 
-    # Grade sutil
-    for x in range(0, WIDTH, CELL_SIZE):
-        pygame.draw.line(SURFACE, (30, 41, 59), (x, 0), (x, HEIGHT), 1)
-    for y in range(0, HEIGHT, CELL_SIZE):
-        pygame.draw.line(SURFACE, (30, 41, 59), (0, y), (WIDTH, y), 1)
+  const FRUITS = ["🍎", "🍌", "🍇", "🍓", "🍊"];
 
-    # Paredes do labirinto com efeito 3D (extrusao/sombra)
-    for (wx, wy) in WALLS:
-        x_px = wx * CELL_SIZE + 1
-        y_px = wy * CELL_SIZE + 1
-        sombra = pygame.Rect(x_px + 2, y_px + 3, CELL_SIZE - 2, CELL_SIZE - 2)
-        topo = pygame.Rect(x_px, y_px, CELL_SIZE - 2, CELL_SIZE - 2)
-        pygame.draw.rect(SURFACE, (30, 41, 59), sombra, border_radius=5)
-        pygame.draw.rect(SURFACE, (71, 85, 105), topo, border_radius=5)
-        pygame.draw.rect(SURFACE, (148, 163, 184), topo, width=2, border_radius=5)
+  // Paredes internas simples do labirinto (evitam o centro inicial)
+  const WALLS = [
+    {x: 4, y: 4}, {x: 5, y: 4}, {x: 6, y: 4},
+    {x: 13, y: 4}, {x: 14, y: 4}, {x: 15, y: 4},
+    {x: 4, y: 15}, {x: 5, y: 15}, {x: 6, y: 15},
+    {x: 13, y: 15}, {x: 14, y: 15}, {x: 15, y: 15}
+  ];
 
-    # Fruta variada
-    fx, fy = st.session_state.fruit_pos
-    cor_fruta, cor_folha, _ = st.session_state.fruit_info
-    center = (fx * CELL_SIZE + CELL_SIZE // 2, fy * CELL_SIZE + CELL_SIZE // 2)
-    sombra_fruta = (center[0] + 2, center[1] + 3)
-    pygame.draw.circle(SURFACE, (10, 15, 30), sombra_fruta, CELL_SIZE // 2 - 4)
-    pygame.draw.circle(SURFACE, cor_fruta, center, CELL_SIZE // 2 - 4)
-    pygame.draw.circle(SURFACE, cor_folha, (center[0] + 4, center[1] - 7), 4)
+  let snake, dx, dy, nextDx, nextDy, fruit, score, highScore = 0;
+  let colorIndex = 0;
+  let gameOver = false;
+  let loopInterval;
 
-    # Cobrinha com efeito 3D
-    paleta = SNAKE_PALETTES[st.session_state.color_idx]
-    for i, (sx, sy) in enumerate(st.session_state.snake):
-        cor = paleta["cabeca"] if i == 0 else paleta["corpo"]
-        cor_sombra = aplicar_efeito_profundidade_3d(cor, 0.55)
-        rx = sx * CELL_SIZE + 2
-        ry = sy * CELL_SIZE + 2
-        rect_sombra = pygame.Rect(rx + 2, ry + 3, CELL_SIZE - 4, CELL_SIZE - 4)
-        rect = pygame.Rect(rx, ry, CELL_SIZE - 4, CELL_SIZE - 4)
-        raio = 7 if i == 0 else 5
-        pygame.draw.rect(SURFACE, cor_sombra, rect_sombra, border_radius=raio)
-        pygame.draw.rect(SURFACE, cor, rect, border_radius=raio)
+  function isWall(x, y) {
+    return WALLS.some(w => w.x === x && w.y === y);
+  }
 
-        # Olhos na cabeca
-        if i == 0:
-            dx, dy = st.session_state.direction
-            cx, cy = rect.centerx, rect.centery
-            o1 = (cx + dx * 4 - dy * 4, cy + dy * 4 + dx * 4)
-            o2 = (cx + dx * 4 + dy * 4, cy + dy * 4 - dx * 4)
-            pygame.draw.circle(SURFACE, (255, 255, 255), o1, 3)
-            pygame.draw.circle(SURFACE, (255, 255, 255), o2, 3)
-            pygame.draw.circle(SURFACE, (15, 23, 42), o1, 1)
-            pygame.draw.circle(SURFACE, (15, 23, 42), o2, 1)
+  function spawnFruit() {
+    let valid = false;
+    let fx, fy;
+    while (!valid) {
+      fx = Math.floor(Math.random() * GRID);
+      fy = Math.floor(Math.random() * GRID);
+      const onSnake = snake.some(seg => seg.x === fx && seg.y === fy);
+      if (!onSnake && !isWall(fx, fy)) {
+        valid = true;
+      }
+    }
+    const emoji = FRUITS[Math.floor(Math.random() * FRUITS.length)];
+    fruit = { x: fx, y: fy, emoji };
+  }
 
-    # Converte o Surface do Pygame para Base64 PNG em memoria
-    raw_bytes = pygame.image.tostring(SURFACE, "RGB")
-    img = Image.frombytes("RGB", (WIDTH, HEIGHT), raw_bytes)
-    buf = io.BytesIO()
-    img.save(buf, format="PNG")
-    return base64.b64encode(buf.getvalue()).decode("utf-8")
+  function resetGame() {
+    snake = [
+      { x: 10, y: 10 },
+      { x: 9, y: 10 },
+      { x: 8, y: 10 }
+    ];
+    dx = 1; dy = 0;
+    nextDx = 1; nextDy = 0;
+    score = 0;
+    gameOver = false;
+    scoreEl.textContent = score;
+    overlay.style.display = "none";
+    spawnFruit();
+    if (loopInterval) clearInterval(loopInterval);
+    loopInterval = setInterval(gameLoop, 130);
+    canvas.focus();
+    draw();
+  }
 
-# ==========================================
-# LOGICA DE ATUALIZACAO (GAME LOOP)
-# ==========================================
-def step_game():
-    if st.session_state.game_over:
-        return
+  function changeColor() {
+    colorIndex = (colorIndex + 1) % COLORS.length;
+    colorNameEl.textContent = "Cor: " + COLORS[colorIndex].name;
+    draw();
+  }
 
-    st.session_state.direction = st.session_state.next_direction
-    dx, dy = st.session_state.direction
-    hx, hy = st.session_state.snake[0]
+  function triggerGameOver() {
+    gameOver = true;
+    clearInterval(loopInterval);
+    if (score > highScore) {
+      highScore = score;
+      highScoreEl.textContent = highScore;
+    }
+    finalScoreEl.textContent = score;
+    overlay.style.display = "flex";
+  }
 
-    # Teletransporte nas bordas externas
-    nx = (hx + dx) % GRID_W
-    ny = (hy + dy) % GRID_H
-    nova_cabeca = (nx, ny)
+  function update() {
+    if (gameOver) return;
 
-    # Verifica colisao consigo mesma ou com as paredes do labirinto
-    if nova_cabeca in st.session_state.snake or nova_cabeca in WALLS:
-        st.session_state.game_over = True
-        return
+    dx = nextDx;
+    dy = nextDy;
 
-    st.session_state.snake.insert(0, nova_cabeca)
+    let head = { x: snake[0].x + dx, y: snake[0].y + dy };
 
-    # Verifica se comeu a fruta
-    if nova_cabeca == st.session_state.fruit_pos:
-        st.session_state.score += 1
-        st.session_state.fruit_pos, st.session_state.fruit_info = spawn_fruit(st.session_state.snake)
-    else:
-        st.session_state.snake.pop()
+    // Atravessa bordas externas para manter o foco no labirinto e na colisão própria
+    if (head.x < 0) head.x = GRID - 1;
+    if (head.x >= GRID) head.x = 0;
+    if (head.y < 0) head.y = GRID - 1;
+    if (head.y >= GRID) head.y = 0;
 
-def set_direction(dx, dy):
-    cur_dx, cur_dy = st.session_state.direction
-    if (dx, dy) != (-cur_dx, -cur_dy):
-        st.session_state.next_direction = (dx, dy)
+    // Colisão com a própria cobrinha ou parede do labirinto
+    if (snake.some(seg => seg.x === head.x && seg.y === head.y) || isWall(head.x, head.y)) {
+      triggerGameOver();
+      return;
+    }
 
-# ==========================================
-# INTERFACE STREAMLIT E CONTROLES
-# ==========================================
-st.title("🐍 Labirinto das Cobrinhas")
+    snake.unshift(head);
 
-# Placar e Status
-c1, c2, c3 = st.columns(3)
-c1.metric("🏆 Placar", st.session_state.score)
-c2.metric("🎨 Cor (A)", SNAKE_PALETTES[st.session_state.color_idx]["nome"])
-c3.metric("🍎 Fruta Atual", st.session_state.fruit_info[2])
+    if (head.x === fruit.x && head.y === fruit.y) {
+      score += 1;
+      scoreEl.textContent = score;
+      spawnFruit();
+    } else {
+      snake.pop();
+    }
+  }
 
-# Captura de comandos do teclado via query_params
-params = st.query_params
-if "cmd" in params:
-    cmd = params["cmd"]
-    if cmd == "UP":
-        set_direction(0, -1)
-    elif cmd == "DOWN":
-        set_direction(0, 1)
-    elif cmd == "LEFT":
-        set_direction(-1, 0)
-    elif cmd == "RIGHT":
-        set_direction(1, 0)
-    elif cmd == "A":
-        st.session_state.color_idx = (st.session_state.color_idx + 1) % len(SNAKE_PALETTES)
-    elif cmd == "B":
-        novo_jogo()
-    st.query_params.clear()
+  function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-# Avanca um tick se estiver em jogo
-if not st.session_state.game_over:
-    agora = time.time()
-    if agora - st.session_state.last_tick >= 0.22:
-        step_game()
-        st.session_state.last_tick = agora
+    // Grade sutil
+    ctx.strokeStyle = "#1f2735";
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= GRID; i++) {
+      ctx.beginPath();
+      ctx.moveTo(i * TILE, 0);
+      ctx.lineTo(i * TILE, canvas.height);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, i * TILE);
+      ctx.lineTo(canvas.width, i * TILE);
+      ctx.stroke();
+    }
 
-# Renderiza a imagem gerada pelo Pygame
-img_b64 = render_frame()
+    // Paredes do labirinto com relevo 3D
+    WALLS.forEach(w => {
+      ctx.fillStyle = "#2c3e50";
+      ctx.fillRect(w.x * TILE, w.y * TILE, TILE, TILE);
+      ctx.fillStyle = "#3e5871";
+      ctx.fillRect(w.x * TILE, w.y * TILE, TILE, TILE - 4);
+      ctx.strokeStyle = "#1a252f";
+      ctx.strokeRect(w.x * TILE, w.y * TILE, TILE, TILE);
+    });
 
-if st.session_state.game_over:
-    st.error("🏁 **Fim de Jogo!** A cobrinha colidiu.")
-    if st.button("🔄 Reiniciar Jogo (B)", use_container_width=True, type="primary"):
-        novo_jogo()
-        st.rerun()
+    // Fruta variada
+    ctx.font = `${TILE - 4}px Arial`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(fruit.emoji, fruit.x * TILE + TILE / 2, fruit.y * TILE + TILE / 2 + 1);
 
-# Exibe o tabuleiro
-board_html = (
-    '<div style="display:flex; justify-content:center; margin: 10px 0;">'
-    '<img id="game-board" src="data:image/png;base64,' + img_b64 + '" '
-    'style="border-radius:12px; border:3px solid #334155; max-width:100%;" />'
-    '</div>'
-)
-st.markdown(board_html, unsafe_allow_html=True)
+    // Cobrinha com efeito de profundidade
+    const palette = COLORS[colorIndex];
+    snake.forEach((seg, index) => {
+      const px = seg.x * TILE;
+      const py = seg.y * TILE;
 
-# Script JS para capturar Setas Direcionais e teclas A e B (sem aspas triplas)
-js_code = (
-    "<script>"
-    "const doc = window.parent.document;"
-    "function sendCmd(cmd) {"
-    "  const url = new URL(window.parent.location.href);"
-    "  url.searchParams.set('cmd', cmd);"
-    "  window.parent.location.href = url.toString();"
-    "}"
-    "if (!doc._snakeKeyListenerAdded) {"
-    "  doc._snakeKeyListenerAdded = true;"
-    "  doc.addEventListener('keydown', (e) => {"
-    "    const k = e.key;"
-    "    if (k === 'ArrowUp') { e.preventDefault(); sendCmd('UP'); }"
-    "    else if (k === 'ArrowDown') { e.preventDefault(); sendCmd('DOWN'); }"
-    "    else if (k === 'ArrowLeft') { e.preventDefault(); sendCmd('LEFT'); }"
-    "    else if (k === 'ArrowRight') { e.preventDefault(); sendCmd('RIGHT'); }"
-    "    else if (k.toLowerCase() === 'a') sendCmd('A');"
-    "    else if (k.toLowerCase() === 'b') sendCmd('B');"
-    "  });"
-    "}"
-    "</script>"
-)
-components.html(js_code, height=0)
+      // Sombra inferior (efeito 3D)
+      ctx.fillStyle = "rgba(0,0,0,0.4)";
+      ctx.fillRect(px + 2, py + 4, TILE - 2, TILE - 2);
 
-# Controles em tela (Apoio para Mouse / Touch)
-st.caption("Use as **setas direcionais** para mover, **A** para trocar a cor e **B** para reiniciar.")
-col_a, col_b = st.columns(2)
-if col_a.button("🎨 Trocar Cor (A)", use_container_width=True):
-    st.session_state.color_idx = (st.session_state.color_idx + 1) % len(SNAKE_PALETTES)
-    st.rerun()
-if col_b.button("🔄 Reiniciar (B)", use_container_width=True):
-    novo_jogo()
-    st.rerun()
+      // Corpo / Cabeça
+      ctx.fillStyle = index === 0 ? palette.head : palette.body;
+      ctx.fillRect(px + 1, py + 1, TILE - 2, TILE - 2);
+      ctx.strokeStyle = palette.border;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(px + 1, py + 1, TILE - 2, TILE - 2);
 
-_, mid_up, _ = st.columns([2, 1, 2])
-if mid_up.button("⬆️", use_container_width=True):
-    set_direction(0, -1)
-    st.rerun()
+      // Olhos na cabeça
+      if (index === 0) {
+        ctx.fillStyle = "#fff";
+        ctx.beginPath();
+        ctx.arc(px + TILE * 0.35, py + TILE * 0.35, 2.5, 0, Math.PI * 2);
+        ctx.arc(px + TILE * 0.65, py + TILE * 0.35, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
+  }
 
-l_col, d_col, r_col = st.columns([2, 1, 2])
-if l_col.button("⬅️", use_container_width=True):
-    set_direction(-1, 0)
-    st.rerun()
-if d_col.button("⬇️", use_container_width=True):
-    set_direction(0, 1)
-    st.rerun()
-if r_col.button("➡️", use_container_width=True):
-    set_direction(1, 0)
-    st.rerun()
+  function gameLoop() {
+    update();
+    draw();
+  }
 
-# Loop automatico do Streamlit enquanto o jogo estiver ativo
-if not st.session_state.game_over:
-    time.sleep(0.15)
-    st.rerun()
+  window.addEventListener("keydown", (e) => {
+    const key = e.key.toLowerCase();
+
+    if (["arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
+      e.preventDefault();
+    }
+
+    if (key === "arrowup" && dy === 0) { nextDx = 0; nextDy = -1; }
+    else if (key === "arrowdown" && dy === 0) { nextDx = 0; nextDy = 1; }
+    else if (key === "arrowleft" && dx === 0) { nextDx = -1; nextDy = 0; }
+    else if (key === "arrowright" && dx === 0) { nextDx = 1; nextDy = 0; }
+    else if (key === "a") { changeColor(); }
+    else if (key === "b") { resetGame(); }
+  });
+
+  // Inicia o jogo automaticamente
+  resetGame();
+</script>
+</body>
+</html>
+"""
+
+# Renderiza o jogo dentro da página Streamlit
+components.html(game_html, height=620)
