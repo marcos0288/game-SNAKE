@@ -4,7 +4,7 @@ import os
 import random
 import time
 
-# Executa o pygame-ce em modo headless para ambientes web/servidor sem monitor físico
+# Executa o pygame-ce em modo headless para ambientes web/servidor sem monitor fisico
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 
 import pygame
@@ -31,7 +31,6 @@ SNAKE_PALETTES = [
     {"nome": "Rosa", "cabeca": (244, 63, 94), "corpo": (190, 18, 60)},
 ]
 
-# Frutas variadas: (cor_principal, cor_detalhe, nome)
 FRUITS = [
     ((239, 68, 68), (34, 197, 94), "Maca"),
     ((250, 204, 21), (132, 204, 22), "Banana"),
@@ -165,7 +164,6 @@ def atualizar_jogo():
     ny = (hy + dy) % GRID_H
     nova_cabeca = (nx, ny)
 
-    # Colisao com o proprio corpo encerra o jogo; obstaculos do labirinto tambem bloqueiam
     if nova_cabeca in st.session_state.snake or nova_cabeca in WALLS:
         st.session_state.game_over = True
         return
@@ -233,30 +231,73 @@ if st.session_state.game_over:
         reiniciar_jogo()
         st.rerun()
 
-st.markdown(
-    f"""
-    <div style="display:flex; justify-content:center; margin: 10px 0;">
-        <img id="game-board" src="data:image/png;base64,{img_b64}"
-             style="border-radius:12px; border:3px solid #334155; max-width:100%; cursor:crosshair;" />
-    </div>
-    <p style="text-align:center; font-size:0.85rem; color:#94a3b8;">
-        Mova o <b>cursor do mouse</b> sobre o tabuleiro para guiar a cobrinha.
-    </p>
-    """,
-    unsafe_allow_html=True,
+html_board = (
+    '<div style="display:flex; justify-content:center; margin: 10px 0;">'
+    f'<img id="game-board" src="data:image/png;base64,{img_b64}" '
+    'style="border-radius:12px; border:3px solid #334155; max-width:100%; cursor:crosshair;" />'
+    "</div>"
+    '<p style="text-align:center; font-size:0.85rem; color:#94a3b8;">'
+    "Mova o <b>cursor do mouse</b> sobre o tabuleiro para guiar a cobrinha."
+    "</p>"
 )
+st.markdown(html_board, unsafe_allow_html=True)
 
-components.html(
-    """
-    <script>
-    const doc = window.parent.document;
+js_code = "\n".join([
+    "<script>",
+    "const doc = window.parent.document;",
+    "if (!doc._snakeMouseState) { doc._snakeMouseState = { lastDir: '', lastSent: 0 }; }",
+    "function sendCmd(cmd) {",
+    "    const now = Date.now();",
+    "    if (['UP', 'DOWN', 'LEFT', 'RIGHT'].includes(cmd)) {",
+    "        if (cmd === doc._snakeMouseState.lastDir && (now - doc._snakeMouseState.lastSent) < 250) return;",
+    "        doc._snakeMouseState.lastDir = cmd;",
+    "        doc._snakeMouseState.lastSent = now;",
+    "    }",
+    "    const url = new URL(window.parent.location.href);",
+    "    url.searchParams.set('cmd', cmd);",
+    "    window.parent.history.replaceState({}, '', url);",
+    "    window.parent.location.href = url.toString();",
+    "}",
+    "function calcDirection(clientX, clientY, target) {",
+    "    const rect = target.getBoundingClientRect();",
+    "    const dx = (clientX - rect.left) - rect.width / 2;",
+    "    const dy = (clientY - rect.top) - rect.height / 2;",
+    "    if (Math.max(Math.abs(dx), Math.abs(dy)) < 25) return null;",
+    "    if (Math.abs(dx) > Math.abs(dy)) return dx > 0 ? 'RIGHT' : 'LEFT';",
+    "    return dy > 0 ? 'DOWN' : 'UP';",
+    "}",
+    "if (!doc._snakeMouseListenersAdded) {",
+    "    doc._snakeMouseListenersAdded = true;",
+    "    doc.addEventListener('keydown', (e) => {",
+    "        const k = e.key.toLowerCase();",
+    "        if (k === 'a') sendCmd('A');",
+    "        else if (k === 'b') sendCmd('B');",
+    "        else if (k === 'v') sendCmd('V');",
+    "        else if (k === 'c') sendCmd('C');",
+    "    });",
+    "    doc.addEventListener('mousemove', (e) => {",
+    "        if (e.target && e.target.id === 'game-board') {",
+    "            const dir = calcDirection(e.clientX, e.clientY, e.target);",
+    "            if (dir) sendCmd(dir);",
+    "        }",
+    "    });",
+    "}",
+    "</script>",
+])
+components.html(js_code, height=0)
 
-    if (!doc._snakeMouseState) {
-        doc._snakeMouseState = { lastDir: '', lastSent: 0 };
-    }
-
-    function sendCmd(cmd) {
-        const now = Date.now();
-        if (['UP', 'DOWN', 'LEFT', 'RIGHT'].includes(cmd)) {
-            if (cmd === doc._snakeMouseState.lastDir && (now - doc._snakeMouseState.lastSent) < 250) return;
-            doc._snakeMouseState.lastDir =
+st.markdown("#### Controles")
+c_a, c_b, c_v, c_c = st.columns(4)
+if c_a.button("🎨 Cor (A)", use_container_width=True):
+    st.session_state.color_idx = (st.session_state.color_idx + 1) % len(
+        SNAKE_PALETTES
+    )
+    st.rerun()
+if c_b.button("🔄 Reiniciar (B)", use_container_width=True):
+    reiniciar_jogo()
+    st.rerun()
+if c_v.button("⏩ + Vel (V)", use_container_width=True):
+    st.session_state.speed_level = min(10, st.session_state.speed_level + 1)
+    st.rerun()
+if c_c.button("⏪ - Vel (C)", use_container_width=True):
+    st.session_state
