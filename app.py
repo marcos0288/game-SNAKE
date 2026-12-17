@@ -1,3 +1,16 @@
+Aqui está a atualização mantendo toda a base do seu app Streamlit + Pandas + tela de `600x600` + joystick em 8 direções + botões A/B + movimento fluido, agora com as novas regras de fases, velocidades mais lentas e graduais, e contagem exata de barreiras:
+
+* **Novos requisitos de fases:**
+* **Fase 1 (0–4 pts):** *Labirinto Inicial* — layout leve e agradável com **4 barreiras**.
+* **Fase 2 (5+ pts):** *Deserto Laranja* — **5 barreiras** (+1 barreira).
+* **Fase 3 (10+ pts):** *Gelo Azul* — **6 barreiras** (+1 barreira).
+* **Fase 4 (15+ pts):** *Natureza* — **7 barreiras** (+1 barreira), com visual verde/folhagem.
+
+
+* **Velocidades mais lentas e progressão gradual:** o intervalo base começa maior (`245ms`), os bônus de troca de fase são suaves (`6ms` por nova fase) e a redução por nível é bem gradual (`2.2ms` por nível, com piso de `85ms`).
+* **Barreiras iniciais (4) e acréscimo de +1 a cada mudança de fase:** começam espaçadas e confortáveis no primeiro estágio, ganhando exatamente uma barreira a cada transição de fase.
+
+```python
 import streamlit as st
 import streamlit.components.v1 as components
 import pandas as pd
@@ -44,9 +57,10 @@ with st.sidebar:
 - **🕹️ Joystick Virtual (8 direções)** ou **⬆️ ⬇️ ⬅️ ➡️**: Movimentar a cobrinha (inclui diagonais pelo joystick)
 - **Botão / Tecla A**: Trocar a cor da cobrinha
 - **Botão / Tecla B**: Reiniciar o jogo imediatamente
-- **⚡ Velocidade Base Maior & Progressão Suave**: Começa mais rápido que antes, sobe +1 nível por fruta e avança de forma mais suave após 10 pts
-- **🏜️ Fase 2 (10+ pts)**: Deserto Laranja com novo layout e mais barreiras
-- **❄️ Fase 3 (20+ pts)**: Gelo Azul com novo layout e visual glacial
+- **🐢 Velocidade Lenta e Gradual**: Começa suave e sobe devagar a cada fruta
+- **🏜️ Fase 2 (5+ pts)**: Deserto Laranja (5 barreiras)
+- **❄️ Fase 3 (10+ pts)**: Gelo Azul (6 barreiras)
+- **🌿 Fase 4 (15+ pts)**: Natureza (7 barreiras)
 - **✨ Movimento Fluido**: Deslizamento contínuo a 60 FPS com fila de comandos
     """)
     st.divider()
@@ -64,7 +78,7 @@ with st.sidebar:
     st.header("🎨 Paleta de Cores (Tecla A)")
     st.caption("Verde Esmeralda → Azul Neon → Roxo → Laranja → Rosa")
 
-# Componente HTML5/JS embutido no Streamlit com 3 fases (10 pts Deserto Laranja, 20 pts Gelo Azul), velocidade base maior e progressão suave após 10 pts
+# Componente HTML5/JS embutido no Streamlit com 4 fases, velocidades graduais e +1 barreira por fase
 game_html = """
 <!DOCTYPE html>
 <html lang="pt-BR">
@@ -91,6 +105,9 @@ game_html = """
   body.ice-theme {
     background: #06111c;
   }
+  body.nature-theme {
+    background: #07170e;
+  }
   .hud {
     width: 600px;
     max-width: 100%;
@@ -115,9 +132,14 @@ game_html = """
     background: #0d2236;
     border-color: #1d6fa5;
   }
+  body.nature-theme .hud {
+    background: #0e2919;
+    border-color: #277a48;
+  }
   .score-box { font-size: 1.2rem; font-weight: bold; color: #2ecc71; }
   body.desert-theme .score-box { color: #ffb347; }
   body.ice-theme .score-box { color: #7dd3fc; }
+  body.nature-theme .score-box { color: #86efac; }
   .phase-badge {
     font-size: 0.9rem;
     font-weight: bold;
@@ -136,6 +158,11 @@ game_html = """
     background: #0c3b5e;
     color: #bae6fd;
     border-color: #38bdf888;
+  }
+  body.nature-theme .phase-badge {
+    background: #144527;
+    color: #bbf7d0;
+    border-color: #4ade8088;
   }
   .level-badge {
     font-size: 0.95rem;
@@ -156,6 +183,11 @@ game_html = """
     color: #93c5fd;
     border-color: #38bdf866;
   }
+  body.nature-theme .level-badge {
+    background: #123d23;
+    color: #a7f3d0;
+    border-color: #34d39966;
+  }
   .color-badge {
     font-size: 0.95rem;
     padding: 4px 12px;
@@ -169,6 +201,10 @@ game_html = """
   body.ice-theme .color-badge {
     background: #0f3654;
     color: #e0f2fe;
+  }
+  body.nature-theme .color-badge {
+    background: #164227;
+    color: #dcfce7;
   }
   .canvas-wrapper {
     position: relative;
@@ -193,6 +229,10 @@ game_html = """
     border-color: #0284c7;
     box-shadow: 0 18px 35px rgba(56, 189, 248, 0.28);
   }
+  body.nature-theme canvas {
+    border-color: #16a34a;
+    box-shadow: 0 18px 35px rgba(34, 197, 94, 0.26);
+  }
   .phase-banner {
     position: absolute;
     top: 18px;
@@ -216,6 +256,10 @@ game_html = """
     background: rgba(2, 132, 199, 0.94);
     color: #f0f9ff;
   }
+  .phase-banner.nature-banner {
+    background: rgba(21, 128, 61, 0.94);
+    color: #f0fdf4;
+  }
   .phase-banner.show {
     opacity: 1;
   }
@@ -238,6 +282,9 @@ game_html = """
   body.ice-theme .overlay {
     background: rgba(6, 17, 28, 0.9);
   }
+  body.nature-theme .overlay {
+    background: rgba(7, 23, 14, 0.9);
+  }
   .overlay h2 {
     color: #e74c3c;
     font-size: 2.4rem;
@@ -248,6 +295,9 @@ game_html = """
   }
   body.ice-theme .overlay h2 {
     color: #38bdf8;
+  }
+  body.nature-theme .overlay h2 {
+    color: #4ade80;
   }
   .overlay p {
     font-size: 1.25rem;
@@ -264,6 +314,9 @@ game_html = """
   }
   body.ice-theme .overlay .final-level {
     color: #7dd3fc;
+  }
+  body.nature-theme .overlay .final-level {
+    color: #86efac;
   }
   .btn-restart {
     background: #2ecc71;
@@ -303,6 +356,10 @@ game_html = """
     background: #0d2236;
     border-color: #1d6fa5;
   }
+  body.nature-theme .controller {
+    background: #0e2919;
+    border-color: #277a48;
+  }
 
   .joystick-base {
     position: relative;
@@ -326,6 +383,10 @@ game_html = """
     background: radial-gradient(circle at center, #091b2b 40%, #133554 100%);
     border-color: #0284c7;
   }
+  body.nature-theme .joystick-base {
+    background: radial-gradient(circle at center, #0a2114 40%, #143d24 100%);
+    border-color: #16a34a;
+  }
   .joystick-base:active {
     cursor: grabbing;
   }
@@ -347,6 +408,10 @@ game_html = """
   body.ice-theme .joystick-stick {
     background: radial-gradient(circle at 35% 35%, #7dd3fc, #0369a1);
     border-color: #38bdf8;
+  }
+  body.nature-theme .joystick-stick {
+    background: radial-gradient(circle at 35% 35%, #86efac, #15803d);
+    border-color: #4ade80;
   }
   .joystick-stick.dragging {
     transition: none;
@@ -402,7 +467,7 @@ game_html = """
 
 <div class="hud">
   <div class="score-box">Placar: <span id="score">0</span></div>
-  <div class="phase-badge">Fase <span id="phaseNum">1</span>: <span id="phaseName">Labirinto</span></div>
+  <div class="phase-badge">Fase <span id="phaseNum">1</span>: <span id="phaseName">Inicial</span></div>
   <div class="level-badge">Vel: Nível <span id="level">1</span></div>
   <div class="color-badge" id="colorName">Cor: Verde</div>
   <div style="font-size: 0.95rem; color: #bdc3c7;">Recorde: <span id="highScore">0</span></div>
@@ -435,7 +500,7 @@ game_html = """
   </div>
 </div>
 
-<div class="hint">Arraste o <b>joystick</b> em 8 direções ou use as <b>Setas</b> • <b>A</b> (cor) e <b>B</b> (reiniciar) • <b>10 pts</b> Deserto • <b>20 pts</b> Gelo</div>
+<div class="hint">Arraste o <b>joystick</b> em 8 direções ou use as <b>Setas</b> • <b>A</b> (cor) e <b>B</b> (reiniciar) • <b>5 pts</b> Deserto • <b>10 pts</b> Gelo • <b>15 pts</b> Natureza</div>
 
 <script>
   const canvas = document.getElementById("gameCanvas");
@@ -454,16 +519,23 @@ game_html = """
 
   const GRID = 24;
   const TILE = canvas.width / GRID;
-  const PHASE_2_SCORE_THRESHOLD = 10;
-  const PHASE_3_SCORE_THRESHOLD = 20;
 
-  // Velocidade base maior ao iniciar/reiniciar (175ms em vez de 230ms)
-  const BASE_DELAY_MS = 175;
-  const MIN_DELAY_MS = 55;
-  const EARLY_STEP_MS_PER_LEVEL = 5;   // Até o nível 10 (1ª fruta até a 10ª)
-  const LATE_STEP_MS_PER_LEVEL = 2.5;  // Progressão mais lenta após a fase de 10 pontos
-  const PHASE_2_SPEED_BONUS_MS = 12;   // Aumento moderado na transição para o Deserto (10 pts)
-  const PHASE_3_SPEED_BONUS_MS = 18;   // Aumento moderado na transição para o Gelo (20 pts)
+  // Requisitos das fases:
+  // - Fase 1 (Inicial): 0 a 4 pontos (4 barreiras)
+  // - Fase 2 (Deserto Laranja): 5 a 9 pontos (5 barreiras)
+  // - Fase 3 (Gelo Azul): 10 a 14 pontos (6 barreiras)
+  // - Fase 4 (Natureza): 15+ pontos (7 barreiras)
+  const PHASE_2_SCORE_THRESHOLD = 5;
+  const PHASE_3_SCORE_THRESHOLD = 10;
+  const PHASE_4_SCORE_THRESHOLD = 15;
+
+  // Velocidades base mais lentas e progressão lenta e gradual
+  const BASE_DELAY_MS = 245;
+  const MIN_DELAY_MS = 85;
+  const STEP_MS_PER_LEVEL = 2.2;
+  const PHASE_2_SPEED_BONUS_MS = 6;
+  const PHASE_3_SPEED_BONUS_MS = 6;
+  const PHASE_4_SPEED_BONUS_MS = 6;
 
   const COLORS = [
     { name: "Verde", head: "#2ecc71", body: "#27ae60", border: "#1e8449" },
@@ -473,7 +545,7 @@ game_html = """
     { name: "Rosa", head: "#ff6b9d", body: "#e84393", border: "#b33971" }
   ];
 
-  // Paleta de deserto em tons de laranja para a Fase 2 (a partir de 10 pontos)
+  // Fase 2 (5+ pts): Deserto em tons de laranja
   const DESERT_THEME = {
     boardBg: "#241509",
     gridStroke: "#3b2310",
@@ -486,7 +558,7 @@ game_html = """
     snakeBorder: "#7c2d12"
   };
 
-  // Paleta de gelo em tons de azul para a Fase 3 (a partir de 20 pontos)
+  // Fase 3 (10+ pts): Gelo em tons de azul
   const ICE_THEME = {
     boardBg: "#091826",
     gridStroke: "#13314d",
@@ -499,52 +571,46 @@ game_html = """
     snakeBorder: "#0369a1"
   };
 
+  // Fase 4 (15+ pts): Natureza em tons verdes orgânicos
+  const NATURE_THEME = {
+    boardBg: "#0b2013",
+    gridStroke: "#173b24",
+    wallTop: "#86efac",
+    wallFace: "#16a34a",
+    wallBorder: "#14532d",
+    foliageTint: "rgba(74, 222, 128, 0.055)",
+    snakeHead: "#dcfce7",
+    snakeBody: "#22c55e",
+    snakeBorder: "#15803d"
+  };
+
   const FRUITS = ["🍎", "🍌", "🍇", "🍓", "🍊"];
 
-  // Fase 1: Barreiras iniciais (cantos, pilares e faixas laterais), preservando o centro (12, 12)
+  // Barreiras iniciais: 4 barreiras bem distribuídas e agradáveis (longe do centro 12,12)
+  // A cada mudança de fase, adiciona exatamente +1 barreira
   const WALLS_PHASE_1 = [
-    {x: 4, y: 4}, {x: 5, y: 4}, {x: 6, y: 4}, {x: 4, y: 5}, {x: 4, y: 6},
-    {x: 17, y: 4}, {x: 18, y: 4}, {x: 19, y: 4}, {x: 19, y: 5}, {x: 19, y: 6},
-    {x: 4, y: 19}, {x: 5, y: 19}, {x: 6, y: 19}, {x: 4, y: 18}, {x: 4, y: 17},
-    {x: 17, y: 19}, {x: 18, y: 19}, {x: 19, y: 19}, {x: 19, y: 18}, {x: 19, y: 17},
-    {x: 8, y: 9}, {x: 9, y: 9},
-    {x: 14, y: 9}, {x: 15, y: 9},
-    {x: 8, y: 14}, {x: 9, y: 14},
-    {x: 14, y: 14}, {x: 15, y: 14},
-    {x: 11, y: 3}, {x: 12, y: 3},
-    {x: 11, y: 20}, {x: 12, y: 20}
+    {x: 6, y: 6},
+    {x: 17, y: 6},
+    {x: 6, y: 17},
+    {x: 17, y: 17}
   ];
 
-  // Fase 2 (10+ pontos): Layout de deserto mais denso e desafiador
+  // Fase 2 (Deserto): 5 barreiras (+1)
   const WALLS_PHASE_2 = [
-    {x: 3, y: 3}, {x: 4, y: 3}, {x: 5, y: 3}, {x: 3, y: 4}, {x: 3, y: 5},
-    {x: 18, y: 3}, {x: 19, y: 3}, {x: 20, y: 3}, {x: 20, y: 4}, {x: 20, y: 5},
-    {x: 3, y: 20}, {x: 4, y: 20}, {x: 5, y: 20}, {x: 3, y: 19}, {x: 3, y: 18},
-    {x: 18, y: 20}, {x: 19, y: 20}, {x: 20, y: 20}, {x: 20, y: 19}, {x: 20, y: 18},
-    {x: 7, y: 7}, {x: 8, y: 7}, {x: 7, y: 8},
-    {x: 15, y: 7}, {x: 16, y: 7}, {x: 16, y: 8},
-    {x: 7, y: 16}, {x: 8, y: 16}, {x: 7, y: 15},
-    {x: 15, y: 16}, {x: 16, y: 16}, {x: 16, y: 15},
-    {x: 10, y: 10}, {x: 13, y: 10},
-    {x: 10, y: 13}, {x: 13, y: 13},
-    {x: 11, y: 5}, {x: 12, y: 5},
-    {x: 11, y: 18}, {x: 12, y: 18}
+    ...WALLS_PHASE_1,
+    {x: 12, y: 5}
   ];
 
-  // Fase 3 (20+ pontos): Layout glacial azul com corredores estreitos e blocos de gelo
+  // Fase 3 (Gelo): 6 barreiras (+1)
   const WALLS_PHASE_3 = [
-    {x: 2, y: 6}, {x: 3, y: 6}, {x: 4, y: 6}, {x: 5, y: 6},
-    {x: 18, y: 6}, {x: 19, y: 6}, {x: 20, y: 6}, {x: 21, y: 6},
-    {x: 2, y: 17}, {x: 3, y: 17}, {x: 4, y: 17}, {x: 5, y: 17},
-    {x: 18, y: 17}, {x: 19, y: 17}, {x: 20, y: 17}, {x: 21, y: 17},
-    {x: 6, y: 2}, {x: 6, y: 3}, {x: 6, y: 4}, {x: 6, y: 5},
-    {x: 17, y: 2}, {x: 17, y: 3}, {x: 17, y: 4}, {x: 17, y: 5},
-    {x: 6, y: 18}, {x: 6, y: 19}, {x: 6, y: 20}, {x: 6, y: 21},
-    {x: 17, y: 18}, {x: 17, y: 19}, {x: 17, y: 20}, {x: 17, y: 21},
-    {x: 9, y: 8}, {x: 10, y: 8}, {x: 13, y: 8}, {x: 14, y: 8},
-    {x: 9, y: 15}, {x: 10, y: 15}, {x: 13, y: 15}, {x: 14, y: 15},
-    {x: 8, y: 11}, {x: 8, y: 12}, {x: 15, y: 11}, {x: 15, y: 12},
-    {x: 11, y: 10}, {x: 12, y: 10}, {x: 11, y: 13}, {x: 12, y: 13}
+    ...WALLS_PHASE_2,
+    {x: 12, y: 18}
+  ];
+
+  // Fase 4 (Natureza): 7 barreiras (+1)
+  const WALLS_PHASE_4 = [
+    ...WALLS_PHASE_3,
+    {x: 5, y: 12}
   ];
 
   let snake, prevSnake, dx, dy, inputQueue, fruit, score, level, phase, highScore = 0;
@@ -556,38 +622,37 @@ game_html = """
   let bannerTimeout = null;
 
   function getActiveWalls() {
+    if (phase === 4) return WALLS_PHASE_4;
     if (phase === 3) return WALLS_PHASE_3;
     if (phase === 2) return WALLS_PHASE_2;
     return WALLS_PHASE_1;
   }
 
-  // Calcula o atraso por passo:
-  // - Níveis 1 a 10 reduzem 5ms por nível
-  // - A partir do nível 11 (após a fase de 10 pontos), reduzem apenas 2.5ms por nível (progressão mais lenta)
+  // Velocidade lenta e gradual em todos os níveis e fases
   function getDelayForLevel(currentLevel, currentPhase) {
-    const levelsBefore11 = Math.max(0, Math.min(currentLevel, 10) - 1);
-    const levelsAfter10 = Math.max(0, currentLevel - 10);
-
     let phaseBonus = 0;
-    if (currentPhase === 2) phaseBonus = PHASE_2_SPEED_BONUS_MS;
-    if (currentPhase === 3) phaseBonus = PHASE_2_SPEED_BONUS_MS + PHASE_3_SPEED_BONUS_MS;
+    if (currentPhase >= 2) phaseBonus += PHASE_2_SPEED_BONUS_MS;
+    if (currentPhase >= 3) phaseBonus += PHASE_3_SPEED_BONUS_MS;
+    if (currentPhase >= 4) phaseBonus += PHASE_4_SPEED_BONUS_MS;
 
     const calculated =
       BASE_DELAY_MS -
-      levelsBefore11 * EARLY_STEP_MS_PER_LEVEL -
-      levelsAfter10 * LATE_STEP_MS_PER_LEVEL -
+      (currentLevel - 1) * STEP_MS_PER_LEVEL -
       phaseBonus;
 
     return Math.max(MIN_DELAY_MS, calculated);
   }
 
   function showPhaseBanner(targetPhase) {
-    phaseBannerEl.classList.remove("ice-banner");
-    if (targetPhase === 3) {
-      phaseBannerEl.textContent = "❄️ FASE 3: GELO AZUL! Novo labirinto e clima glacial";
+    phaseBannerEl.classList.remove("ice-banner", "nature-banner");
+    if (targetPhase === 4) {
+      phaseBannerEl.textContent = "🌿 FASE 4: NATUREZA! Clima de floresta e +1 barreira";
+      phaseBannerEl.classList.add("nature-banner");
+    } else if (targetPhase === 3) {
+      phaseBannerEl.textContent = "❄️ FASE 3: GELO AZUL! Clima glacial e +1 barreira";
       phaseBannerEl.classList.add("ice-banner");
     } else {
-      phaseBannerEl.textContent = "🏜️ FASE 2: DESERTO LARANJA! Mais barreiras e novo cenário";
+      phaseBannerEl.textContent = "🏜️ FASE 2: DESERTO LARANJA! Cenário árido e +1 barreira";
     }
     phaseBannerEl.classList.add("show");
     if (bannerTimeout) clearTimeout(bannerTimeout);
@@ -597,8 +662,13 @@ game_html = """
   }
 
   function applyPhaseVisuals() {
-    document.body.classList.remove("desert-theme", "ice-theme");
-    if (phase === 3) {
+    document.body.classList.remove("desert-theme", "ice-theme", "nature-theme");
+    if (phase === 4) {
+      document.body.classList.add("nature-theme");
+      phaseNumEl.textContent = "4";
+      phaseNameEl.textContent = "Natureza";
+      colorNameEl.textContent = "Cor: Folha da Floresta";
+    } else if (phase === 3) {
       document.body.classList.add("ice-theme");
       phaseNumEl.textContent = "3";
       phaseNameEl.textContent = "Gelo Azul";
@@ -610,7 +680,7 @@ game_html = """
       colorNameEl.textContent = "Cor: Deserto Laranja";
     } else {
       phaseNumEl.textContent = "1";
-      phaseNameEl.textContent = "Labirinto";
+      phaseNameEl.textContent = "Inicial";
       colorNameEl.textContent = "Cor: " + COLORS[colorIndex].name;
     }
   }
@@ -679,7 +749,9 @@ game_html = """
 
   function changeColor() {
     colorIndex = (colorIndex + 1) % COLORS.length;
-    if (phase === 3) {
+    if (phase === 4) {
+      colorNameEl.textContent = "Cor: Natureza (" + COLORS[colorIndex].name + ")";
+    } else if (phase === 3) {
       colorNameEl.textContent = "Cor: Gelo Azul (" + COLORS[colorIndex].name + ")";
     } else if (phase === 2) {
       colorNameEl.textContent = "Cor: Deserto Laranja (" + COLORS[colorIndex].name + ")";
@@ -735,8 +807,12 @@ game_html = """
       scoreEl.textContent = score;
       levelEl.textContent = level;
 
-      // 10 pontos: Fase 2 (Deserto Laranja) | 20 pontos: Fase 3 (Gelo Azul)
-      if (phase < 3 && score >= PHASE_3_SCORE_THRESHOLD) {
+      // 5 pts: Fase 2 (Deserto) | 10 pts: Fase 3 (Gelo) | 15 pts: Fase 4 (Natureza)
+      if (phase < 4 && score >= PHASE_4_SCORE_THRESHOLD) {
+        phase = 4;
+        applyPhaseVisuals();
+        showPhaseBanner(4);
+      } else if (phase < 3 && score >= PHASE_3_SCORE_THRESHOLD) {
         phase = 3;
         applyPhaseVisuals();
         showPhaseBanner(3);
@@ -773,8 +849,11 @@ game_html = """
   function draw(alpha) {
     const isDesert = phase === 2;
     const isIce = phase === 3;
+    const isNature = phase === 4;
 
-    if (isIce) {
+    if (isNature) {
+      ctx.fillStyle = NATURE_THEME.boardBg;
+    } else if (isIce) {
       ctx.fillStyle = ICE_THEME.boardBg;
     } else if (isDesert) {
       ctx.fillStyle = DESERT_THEME.boardBg;
@@ -809,10 +888,18 @@ game_html = """
       ctx.lineTo(canvas.width, canvas.height * 0.82);
       ctx.closePath();
       ctx.fill();
+    } else if (isNature) {
+      ctx.fillStyle = NATURE_THEME.foliageTint;
+      ctx.beginPath();
+      ctx.arc(canvas.width * 0.2, canvas.height * 0.82, canvas.width * 0.26, 0, Math.PI * 2);
+      ctx.arc(canvas.width * 0.82, canvas.height * 0.22, canvas.width * 0.24, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     // Grade sutil
-    if (isIce) {
+    if (isNature) {
+      ctx.strokeStyle = NATURE_THEME.gridStroke;
+    } else if (isIce) {
       ctx.strokeStyle = ICE_THEME.gridStroke;
     } else if (isDesert) {
       ctx.strokeStyle = DESERT_THEME.gridStroke;
@@ -834,7 +921,13 @@ game_html = """
     // Barreiras da fase ativa com relevo 3D
     const activeWalls = getActiveWalls();
     activeWalls.forEach(w => {
-      if (isIce) {
+      if (isNature) {
+        ctx.fillStyle = NATURE_THEME.wallFace;
+        ctx.fillRect(w.x * TILE, w.y * TILE, TILE, TILE);
+        ctx.fillStyle = NATURE_THEME.wallTop;
+        ctx.fillRect(w.x * TILE, w.y * TILE, TILE, TILE - 4);
+        ctx.strokeStyle = NATURE_THEME.wallBorder;
+      } else if (isIce) {
         ctx.fillStyle = ICE_THEME.wallFace;
         ctx.fillRect(w.x * TILE, w.y * TILE, TILE, TILE);
         ctx.fillStyle = ICE_THEME.wallTop;
@@ -873,7 +966,11 @@ game_html = """
     let bodyColor = palette.body;
     let borderColor = palette.border;
 
-    if (isIce) {
+    if (isNature) {
+      headColor = NATURE_THEME.snakeHead;
+      bodyColor = NATURE_THEME.snakeBody;
+      borderColor = NATURE_THEME.snakeBorder;
+    } else if (isIce) {
       headColor = ICE_THEME.snakeHead;
       bodyColor = ICE_THEME.snakeBody;
       borderColor = ICE_THEME.snakeBorder;
@@ -1039,3 +1136,5 @@ game_html = """
 
 # Renderiza o jogo dentro da página Streamlit com área maior para o tabuleiro de 600x600 e controle
 components.html(game_html, height=900)
+
+```
