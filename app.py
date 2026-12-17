@@ -1,8 +1,3 @@
-Esse erro acontece porque você colou o texto explicativo da resposta junto com o código dentro do arquivo `app.py` (o Python tentou ler a primeira linha em português como código).
-
-Para corrigir, basta **apagar tudo** que estiver antes de `import streamlit as st` no seu `app.py` e deixar **apenas o código Python puro**.
-
-```python
 import streamlit as st
 import streamlit.components.v1 as components
 import pandas as pd
@@ -1128,7 +1123,3 @@ game_html = """
 
 # Renderiza o jogo dentro da página Streamlit com área maior para o tabuleiro de 600x600 e controle
 components.html(game_html, height=900)
-
-```
-
-Dica rápida: use o botão de **copiar** no canto superior direito do bloco de código acima e cole no `app.py` após selecionar tudo (`Ctrl+A` / `Cmd+A`) para não sobrar nenhum texto fora do Python.
