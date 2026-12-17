@@ -45,6 +45,7 @@ with st.sidebar:
 - **Botão / Tecla A**: Trocar a cor da cobrinha
 - **Botão / Tecla B**: Reiniciar o jogo imediatamente
 - **⚡ Velocidade Gradual**: Começa lento (Nível 1) e sobe +1 nível a cada fruta
+- **✨ Movimento Fluido**: Deslizamento contínuo a 60 FPS com fila de comandos
     """)
     st.divider()
     st.header("🍎 Frutas Variadas (1 pt cada)")
@@ -61,7 +62,7 @@ with st.sidebar:
     st.header("🎨 Paleta de Cores (Tecla A)")
     st.caption("Verde Esmeralda → Azul Neon → Roxo → Laranja → Rosa")
 
-# Componente HTML5/JS embutido no Streamlit com tela maior, visual 3D, 8 direções e velocidade gradual
+# Componente HTML5/JS embutido no Streamlit com tela maior, visual 3D, 8 direções, velocidade gradual e movimento fluido
 game_html = """
 <!DOCTYPE html>
 <html lang="pt-BR">
@@ -314,10 +315,10 @@ game_html = """
   const GRID = 24;
   const TILE = canvas.width / GRID;
 
-  // Configuração de velocidade gradual (começa lento no nível 1)
-  const BASE_DELAY_MS = 230; // Intervalo inicial maior = movimento mais lento
-  const MIN_DELAY_MS = 55;   // Limite mínimo de intervalo para manter o jogo jogável
-  const STEP_MS_PER_LEVEL = 6; // Redução gradual por nível ganho
+  // Configuração de velocidade gradual (começa lento no nível 1 e sobe +1 nível por fruta)
+  const BASE_DELAY_MS = 230;
+  const MIN_DELAY_MS = 55;
+  const STEP_MS_PER_LEVEL = 6;
 
   const COLORS = [
     { name: "Verde", head: "#2ecc71", body: "#27ae60", border: "#1e8449" },
@@ -337,30 +338,28 @@ game_html = """
     {x: 16, y: 18}, {x: 17, y: 18}, {x: 18, y: 18}
   ];
 
-  let snake, dx, dy, nextDx, nextDy, fruit, score, level, highScore = 0;
+  let snake, prevSnake, dx, dy, inputQueue, fruit, score, level, highScore = 0;
   let colorIndex = 0;
   let gameOver = false;
-  let loopInterval;
+  let stepElapsed = 0;
+  let lastFrameTime = null;
+  let animFrameId = null;
 
   function getDelayForLevel(currentLevel) {
     const calculated = BASE_DELAY_MS - (currentLevel - 1) * STEP_MS_PER_LEVEL;
     return Math.max(MIN_DELAY_MS, calculated);
   }
 
-  function applySpeedLoop() {
-    if (loopInterval) clearInterval(loopInterval);
-    if (!gameOver) {
-      loopInterval = setInterval(gameLoop, getDelayForLevel(level));
-    }
-  }
-
-  // Permite 8 direções (dx, dy em {-1, 0, 1}), evitando reversão direta de 180°
-  function setDirection(dirX, dirY) {
+  // Enfileira direção em 8 direções evitando inversão direta de 180° e duplicatas consecutivas
+  function queueDirection(dirX, dirY) {
     if (dirX === 0 && dirY === 0) return;
-    const isDirectReverse = (dirX === -dx && dirY === -dy);
-    if (!isDirectReverse) {
-      nextDx = dirX;
-      nextDy = dirY;
+
+    const lastQueued = inputQueue.length > 0 ? inputQueue[inputQueue.length - 1] : { dx, dy };
+    const isSameAsLast = (dirX === lastQueued.dx && dirY === lastQueued.dy);
+    const isDirectReverse = (dirX === -lastQueued.dx && dirY === -lastQueued.dy);
+
+    if (!isSameAsLast && !isDirectReverse && inputQueue.length < 3) {
+      inputQueue.push({ dx: dirX, dy: dirY });
     }
   }
 
@@ -389,43 +388,54 @@ game_html = """
       { x: 11, y: 12 },
       { x: 10, y: 12 }
     ];
+    prevSnake = snake.map(seg => ({ ...seg }));
     dx = 1; dy = 0;
-    nextDx = 1; nextDy = 0;
+    inputQueue = [];
     score = 0;
     level = 1;
     gameOver = false;
+    stepElapsed = 0;
+    lastFrameTime = performance.now();
+
     scoreEl.textContent = score;
     levelEl.textContent = level;
     overlay.style.display = "none";
     spawnFruit();
-    applySpeedLoop();
+
+    if (animFrameId) cancelAnimationFrame(animFrameId);
     canvas.focus();
-    draw();
+    draw(1);
+    animFrameId = requestAnimationFrame(renderLoop);
   }
 
   function changeColor() {
     colorIndex = (colorIndex + 1) % COLORS.length;
     colorNameEl.textContent = "Cor: " + COLORS[colorIndex].name;
-    draw();
+    const progress = Math.min(1, stepElapsed / getDelayForLevel(level));
+    draw(progress);
   }
 
   function triggerGameOver() {
     gameOver = true;
-    clearInterval(loopInterval);
+    if (animFrameId) cancelAnimationFrame(animFrameId);
     if (score > highScore) {
       highScore = score;
       highScoreEl.textContent = highScore;
     }
     finalScoreEl.textContent = score;
     finalLevelEl.textContent = level;
+    draw(1);
     overlay.style.display = "flex";
   }
 
-  function update() {
-    if (gameOver) return;
+  function stepGrid() {
+    prevSnake = snake.map(seg => ({ ...seg }));
 
-    dx = nextDx;
-    dy = nextDy;
+    if (inputQueue.length > 0) {
+      const nextDir = inputQueue.shift();
+      dx = nextDir.dx;
+      dy = nextDir.dy;
+    }
 
     let head = { x: snake[0].x + dx, y: snake[0].y + dy };
 
@@ -445,17 +455,36 @@ game_html = """
 
     if (head.x === fruit.x && head.y === fruit.y) {
       score += 1;
-      level += 1; // Sobe exatamente +1 nível de velocidade a cada fruta
+      level += 1; // Sobe +1 nível de velocidade a cada fruta coletada
       scoreEl.textContent = score;
       levelEl.textContent = level;
-      applySpeedLoop();
       spawnFruit();
+      // Garante que prevSnake tenha tamanho compatível ao crescer
+      prevSnake.push({ ...prevSnake[prevSnake.length - 1] });
     } else {
       snake.pop();
     }
   }
 
-  function draw() {
+  // Calcula posição interpolada evitando salto visual ao atravessar as bordas (wrap-around)
+  function getInterpolatedPos(prevSeg, currSeg, alpha) {
+    let diffX = currSeg.x - prevSeg.x;
+    let diffY = currSeg.y - prevSeg.y;
+
+    if (Math.abs(diffX) > 1) {
+      return { x: currSeg.x, y: prevSeg.y + diffY * alpha };
+    }
+    if (Math.abs(diffY) > 1) {
+      return { x: prevSeg.x + diffX * alpha, y: currSeg.y };
+    }
+
+    return {
+      x: prevSeg.x + diffX * alpha,
+      y: prevSeg.y + diffY * alpha
+    };
+  }
+
+  function draw(alpha) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
     // Grade sutil
@@ -482,17 +511,24 @@ game_html = """
       ctx.strokeRect(w.x * TILE, w.y * TILE, TILE, TILE);
     });
 
-    // Fruta variada
+    // Fruta variada com leve pulsação suave
+    const pulse = 1 + Math.sin(performance.now() / 180) * 0.06;
+    ctx.save();
+    ctx.translate(fruit.x * TILE + TILE / 2, fruit.y * TILE + TILE / 2 + 1);
+    ctx.scale(pulse, pulse);
     ctx.font = `${TILE - 4}px Arial`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(fruit.emoji, fruit.x * TILE + TILE / 2, fruit.y * TILE + TILE / 2 + 1);
+    ctx.fillText(fruit.emoji, 0, 0);
+    ctx.restore();
 
-    // Cobrinha com efeito de profundidade
+    // Cobrinha com interpolação suave e efeito de profundidade 3D
     const palette = COLORS[colorIndex];
     snake.forEach((seg, index) => {
-      const px = seg.x * TILE;
-      const py = seg.y * TILE;
+      const prevSeg = prevSnake[index] || seg;
+      const interp = gameOver ? seg : getInterpolatedPos(prevSeg, seg, alpha);
+      const px = interp.x * TILE;
+      const py = interp.y * TILE;
 
       // Sombra inferior (efeito 3D)
       ctx.fillStyle = "rgba(0,0,0,0.4)";
@@ -516,12 +552,28 @@ game_html = """
     });
   }
 
-  function gameLoop() {
-    update();
-    draw();
+  function renderLoop(now) {
+    if (gameOver) return;
+    if (!lastFrameTime) lastFrameTime = now;
+    const dt = now - lastFrameTime;
+    lastFrameTime = now;
+
+    stepElapsed += dt;
+    const currentDelay = getDelayForLevel(level);
+
+    while (stepElapsed >= currentDelay && !gameOver) {
+      stepElapsed -= currentDelay;
+      stepGrid();
+    }
+
+    if (!gameOver) {
+      const alpha = Math.min(1, stepElapsed / getDelayForLevel(level));
+      draw(alpha);
+      animFrameId = requestAnimationFrame(renderLoop);
+    }
   }
 
-  // Controle por teclado (setas + diagonais combinadas com Q/E/Z/C)
+  // Controle por teclado (setas + diagonais com Q/E/Z/C)
   window.addEventListener("keydown", (e) => {
     const key = e.key.toLowerCase();
 
@@ -529,14 +581,14 @@ game_html = """
       e.preventDefault();
     }
 
-    if (key === "arrowup") setDirection(0, -1);
-    else if (key === "arrowdown") setDirection(0, 1);
-    else if (key === "arrowleft") setDirection(-1, 0);
-    else if (key === "arrowright") setDirection(1, 0);
-    else if (key === "q") setDirection(-1, -1);
-    else if (key === "e") setDirection(1, -1);
-    else if (key === "z") setDirection(-1, 1);
-    else if (key === "c") setDirection(1, 1);
+    if (key === "arrowup") queueDirection(0, -1);
+    else if (key === "arrowdown") queueDirection(0, 1);
+    else if (key === "arrowleft") queueDirection(-1, 0);
+    else if (key === "arrowright") queueDirection(1, 0);
+    else if (key === "q") queueDirection(-1, -1);
+    else if (key === "e") queueDirection(1, -1);
+    else if (key === "z") queueDirection(-1, 1);
+    else if (key === "c") queueDirection(1, 1);
     else if (key === "a") changeColor();
     else if (key === "b") resetGame();
   });
@@ -550,6 +602,7 @@ game_html = """
   const joyStick = document.getElementById("joystickStick");
   let isDragging = false;
   let maxRadius = 35;
+  let lastJoyDirKey = "";
 
   function handleJoystickMove(clientX, clientY) {
     const rect = joyBase.getBoundingClientRect();
@@ -585,13 +638,20 @@ game_html = """
 
       const chosen = directionMap[sector];
       if (chosen) {
-        setDirection(chosen[0], chosen[1]);
+        const dirKey = `${chosen[0]},${chosen[1]}`;
+        if (dirKey !== lastJoyDirKey) {
+          lastJoyDirKey = dirKey;
+          queueDirection(chosen[0], chosen[1]);
+        }
       }
+    } else {
+      lastJoyDirKey = "";
     }
   }
 
   function resetJoystick() {
     isDragging = false;
+    lastJoyDirKey = "";
     joyStick.classList.remove("dragging");
     joyStick.style.transform = "translate(0px, 0px)";
   }
