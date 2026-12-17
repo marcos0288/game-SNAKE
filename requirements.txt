@@ -1,4 +1,4 @@
 streamlit
 pygame-ce
-pandas
+pillow
 numpy
