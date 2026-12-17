@@ -4,7 +4,7 @@ import os
 import random
 import time
 
-# Configura o pygame-ce para rodar em modo headless (sem janela nativa) em servidores web/GitHub/Streamlit Cloud
+# Executa o pygame-ce em modo headless para ambientes web/servidor sem monitor físico
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 
 import pygame
@@ -12,9 +12,6 @@ import streamlit as st
 import streamlit.components.v1 as components
 from PIL import Image
 
-# ==========================================
-# CONFIGURACOES GERAIS E CONSTANTES
-# ==========================================
 st.set_page_config(
     page_title="Labirinto das Cobrinhas",
     page_icon="🐍",
@@ -34,7 +31,7 @@ SNAKE_PALETTES = [
     {"nome": "Rosa", "cabeca": (244, 63, 94), "corpo": (190, 18, 60)},
 ]
 
-# Frutas variadas: (cor_principal, cor_folha, nome)
+# Frutas variadas: (cor_principal, cor_detalhe, nome)
 FRUITS = [
     ((239, 68, 68), (34, 197, 94), "Maca"),
     ((250, 204, 21), (132, 204, 22), "Banana"),
@@ -44,9 +41,8 @@ FRUITS = [
 ]
 
 
-def gerar_paredes():
+def gerar_labirinto():
     paredes = set()
-    # Barreiras internas formando corredores de labirinto
     for x in range(4, 9):
         paredes.add((x, 4))
         paredes.add((x, 11))
@@ -59,12 +55,9 @@ def gerar_paredes():
     return paredes
 
 
-WALLS = gerar_paredes()
+WALLS = gerar_labirinto()
 
 
-# ==========================================
-# INICIALIZACAO DO PYGAME-CE E ESTADO
-# ==========================================
 @st.cache_resource
 def init_pygame():
     pygame.init()
@@ -74,51 +67,46 @@ def init_pygame():
 SURFACE = init_pygame()
 
 
-def spawn_fruit(snake):
-    ocupado = set(snake) | WALLS
+def sortear_fruta(snake):
+    ocupados = set(snake) | WALLS
     livres = [
         (x, y)
         for x in range(GRID_W)
         for y in range(GRID_H)
-        if (x, y) not in ocupado
+        if (x, y) not in ocupados
     ]
     pos = random.choice(livres) if livres else (0, 0)
     info = random.choice(FRUITS)
     return pos, info
 
 
-def novo_jogo():
+def reiniciar_jogo():
     cx, cy = GRID_W // 2, GRID_H // 2
     st.session_state.snake = [(cx, cy), (cx - 1, cy), (cx - 2, cy)]
     st.session_state.direction = (1, 0)
     st.session_state.next_direction = (1, 0)
     st.session_state.score = 0
-    st.session_state.speed_level = 3  # Nivel inicial (1 a 10)
+    st.session_state.speed_level = 3
     st.session_state.color_idx = st.session_state.get("color_idx", 0)
     st.session_state.game_over = False
     st.session_state.last_tick = time.time()
-    st.session_state.fruit_pos, st.session_state.fruit_info = spawn_fruit(
+    st.session_state.fruit_pos, st.session_state.fruit_info = sortear_fruta(
         st.session_state.snake
     )
 
 
 if "snake" not in st.session_state:
-    novo_jogo()
+    reiniciar_jogo()
 
 
-# ==========================================
-# RENDERIZACAO COM PYGAME-CE
-# ==========================================
-def render_frame():
+def renderizar_tabuleiro():
     SURFACE.fill((15, 23, 42))
 
-    # Grade sutil
     for x in range(0, WIDTH, CELL_SIZE):
         pygame.draw.line(SURFACE, (30, 41, 59), (x, 0), (x, HEIGHT), 1)
     for y in range(0, HEIGHT, CELL_SIZE):
         pygame.draw.line(SURFACE, (30, 41, 59), (0, y), (WIDTH, y), 1)
 
-    # Paredes do labirinto
     for wx, wy in WALLS:
         rect = pygame.Rect(
             wx * CELL_SIZE + 1,
@@ -131,17 +119,12 @@ def render_frame():
             SURFACE, (100, 116, 139), rect, width=2, border_radius=5
         )
 
-    # Fruta variada
     fx, fy = st.session_state.fruit_pos
-    cor_fruta, cor_folha, _ = st.session_state.fruit_info
-    center = (
-        fx * CELL_SIZE + CELL_SIZE // 2,
-        fy * CELL_SIZE + CELL_SIZE // 2,
-    )
-    pygame.draw.circle(SURFACE, cor_fruta, center, CELL_SIZE // 2 - 4)
-    pygame.draw.circle(SURFACE, cor_folha, (center[0] + 4, center[1] - 7), 4)
+    cor_fruta, cor_detalhe, _ = st.session_state.fruit_info
+    centro = (fx * CELL_SIZE + CELL_SIZE // 2, fy * CELL_SIZE + CELL_SIZE // 2)
+    pygame.draw.circle(SURFACE, cor_fruta, centro, CELL_SIZE // 2 - 4)
+    pygame.draw.circle(SURFACE, cor_detalhe, (centro[0] + 4, centro[1] - 7), 4)
 
-    # Cobrinha
     paleta = SNAKE_PALETTES[st.session_state.color_idx]
     for i, (sx, sy) in enumerate(st.session_state.snake):
         rect = pygame.Rect(
@@ -153,12 +136,11 @@ def render_frame():
         cor = paleta["cabeca"] if i == 0 else paleta["corpo"]
         pygame.draw.rect(SURFACE, cor, rect, border_radius=7 if i == 0 else 5)
 
-        # Olhos na cabeca
         if i == 0:
             dx, dy = st.session_state.direction
-            cx, cy = rect.centerx, rect.centery
-            o1 = (cx + dx * 4 - dy * 4, cy + dy * 4 + dx * 4)
-            o2 = (cx + dx * 4 + dy * 4, cy + dy * 4 - dx * 4)
+            ocx, ocy = rect.centerx, rect.centery
+            o1 = (ocx + dx * 4 - dy * 4, ocy + dy * 4 + dx * 4)
+            o2 = (ocx + dx * 4 + dy * 4, ocy + dy * 4 - dx * 4)
             pygame.draw.circle(SURFACE, (255, 255, 255), o1, 3)
             pygame.draw.circle(SURFACE, (255, 255, 255), o2, 3)
             pygame.draw.circle(SURFACE, (15, 23, 42), o1, 1)
@@ -171,10 +153,7 @@ def render_frame():
     return base64.b64encode(buf.getvalue()).decode("utf-8")
 
 
-# ==========================================
-# LOGICA DE ATUALIZACAO (GAME LOOP)
-# ==========================================
-def step_game():
+def atualizar_jogo():
     if st.session_state.game_over:
         return
 
@@ -186,57 +165,53 @@ def step_game():
     ny = (hy + dy) % GRID_H
     nova_cabeca = (nx, ny)
 
-    # Encerra o jogo se colidir consigo mesma (ou com parede)
+    # Colisao com o proprio corpo encerra o jogo; obstaculos do labirinto tambem bloqueiam
     if nova_cabeca in st.session_state.snake or nova_cabeca in WALLS:
         st.session_state.game_over = True
         return
 
     st.session_state.snake.insert(0, nova_cabeca)
 
-    # Cada fruta equivale a 1 ponto
     if nova_cabeca == st.session_state.fruit_pos:
         st.session_state.score += 1
-        st.session_state.fruit_pos, st.session_state.fruit_info = spawn_fruit(
+        st.session_state.fruit_pos, st.session_state.fruit_info = sortear_fruta(
             st.session_state.snake
         )
     else:
         st.session_state.snake.pop()
 
 
-def set_direction(dx, dy):
+def definir_direcao(dx, dy):
     cur_dx, cur_dy = st.session_state.direction
     if (dx, dy) != (-cur_dx, -cur_dy):
         st.session_state.next_direction = (dx, dy)
 
 
-# ==========================================
-# INTERFACE STREAMLIT E CONTROLES
-# ==========================================
 st.title("🐍 Labirinto das Cobrinhas")
 
-c1, c2, c3, c4 = st.columns(4)
-c1.metric("🏆 Placar", st.session_state.score)
-c2.metric("⚡ Velocidade", f"Nivel {st.session_state.speed_level}")
-c3.metric("🎨 Cor", SNAKE_PALETTES[st.session_state.color_idx]["nome"])
-c4.metric("🍎 Fruta", st.session_state.fruit_info[2])
+col1, col2, col3, col4 = st.columns(4)
+col1.metric("🏆 Placar", st.session_state.score)
+col2.metric("⚡ Velocidade", f"Nivel {st.session_state.speed_level}")
+col3.metric("🎨 Cor", SNAKE_PALETTES[st.session_state.color_idx]["nome"])
+col4.metric("🍎 Fruta", st.session_state.fruit_info[2])
 
 params = st.query_params
 if "cmd" in params:
     cmd = params["cmd"]
     if cmd == "UP":
-        set_direction(0, -1)
+        definir_direcao(0, -1)
     elif cmd == "DOWN":
-        set_direction(0, 1)
+        definir_direcao(0, 1)
     elif cmd == "LEFT":
-        set_direction(-1, 0)
+        definir_direcao(-1, 0)
     elif cmd == "RIGHT":
-        set_direction(1, 0)
+        definir_direcao(1, 0)
     elif cmd == "A":
         st.session_state.color_idx = (st.session_state.color_idx + 1) % len(
             SNAKE_PALETTES
         )
     elif cmd == "B":
-        novo_jogo()
+        reiniciar_jogo()
     elif cmd == "V":
         st.session_state.speed_level = min(10, st.session_state.speed_level + 1)
     elif cmd == "C":
@@ -247,25 +222,25 @@ if not st.session_state.game_over:
     intervalo = max(0.08, 0.55 - (st.session_state.speed_level * 0.045))
     agora = time.time()
     if agora - st.session_state.last_tick >= intervalo:
-        step_game()
+        atualizar_jogo()
         st.session_state.last_tick = agora
 
-img_b64 = render_frame()
+img_b64 = renderizar_tabuleiro()
 
 if st.session_state.game_over:
     st.error("🏁 **Fim de Jogo!** A cobrinha colidiu.")
-    if st.button("🔄 Reiniciar Jogo (B)", use_container_width=True, type="primary"):
-        novo_jogo()
+    if st.button("🔄 Reiniciar Jogo", use_container_width=True, type="primary"):
+        reiniciar_jogo()
         st.rerun()
 
 st.markdown(
     f"""
     <div style="display:flex; justify-content:center; margin: 10px 0;">
         <img id="game-board" src="data:image/png;base64,{img_b64}"
-             style="border-radius:12px; border:3px solid #334155; max-width:100%; cursor:crosshair; touch-action:none;" />
+             style="border-radius:12px; border:3px solid #334155; max-width:100%; cursor:crosshair;" />
     </div>
     <p style="text-align:center; font-size:0.85rem; color:#94a3b8;">
-        Mova o <b>cursor do mouse</b> ou deslize o dedo (<b>screen touch</b>) sobre o tabuleiro para guiar a cobrinha.
+        Mova o <b>cursor do mouse</b> sobre o tabuleiro para guiar a cobrinha.
     </p>
     """,
     unsafe_allow_html=True,
@@ -276,103 +251,12 @@ components.html(
     <script>
     const doc = window.parent.document;
 
-    if (!doc._snakeState) {
-        doc._snakeState = { lastDir: '', lastSent: 0 };
+    if (!doc._snakeMouseState) {
+        doc._snakeMouseState = { lastDir: '', lastSent: 0 };
     }
 
     function sendCmd(cmd) {
         const now = Date.now();
         if (['UP', 'DOWN', 'LEFT', 'RIGHT'].includes(cmd)) {
-            if (cmd === doc._snakeState.lastDir && (now - doc._snakeState.lastSent) < 250) return;
-            doc._snakeState.lastDir = cmd;
-            doc._snakeState.lastSent = now;
-        }
-        const url = new URL(window.parent.location.href);
-        url.searchParams.set('cmd', cmd);
-        window.parent.history.replaceState({}, '', url);
-        window.parent.location.href = url.toString();
-    }
-
-    function calcDirection(clientX, clientY, target) {
-        const rect = target.getBoundingClientRect();
-        const dx = (clientX - rect.left) - rect.width / 2;
-        const dy = (clientY - rect.top) - rect.height / 2;
-        if (Math.max(Math.abs(dx), Math.abs(dy)) < 25) return null;
-        if (Math.abs(dx) > Math.abs(dy)) return dx > 0 ? 'RIGHT' : 'LEFT';
-        return dy > 0 ? 'DOWN' : 'UP';
-    }
-
-    if (!doc._snakeListenersAdded) {
-        doc._snakeListenersAdded = true;
-
-        doc.addEventListener('keydown', (e) => {
-            const k = e.key.toLowerCase();
-            if (k === 'a') sendCmd('A');
-            else if (k === 'b') sendCmd('B');
-            else if (k === 'v') sendCmd('V');
-            else if (k === 'c') sendCmd('C');
-        });
-
-        doc.addEventListener('mousemove', (e) => {
-            if (e.target && e.target.id === 'game-board') {
-                const dir = calcDirection(e.clientX, e.clientY, e.target);
-                if (dir) sendCmd(dir);
-            }
-        });
-
-        doc.addEventListener('click', (e) => {
-            if (e.target && e.target.id === 'game-board') {
-                const dir = calcDirection(e.clientX, e.clientY, e.target);
-                if (dir) sendCmd(dir);
-            }
-        });
-
-        let tsX = 0, tsY = 0;
-        doc.addEventListener('touchstart', (e) => {
-            if (e.target && e.target.id === 'game-board') {
-                tsX = e.touches[0].clientX;
-                tsY = e.touches[0].clientY;
-            }
-        }, {passive: true});
-
-        doc.addEventListener('touchend', (e) => {
-            if (e.target && e.target.id === 'game-board') {
-                const teX = e.changedTouches[0].clientX;
-                const teY = e.changedTouches[0].clientY;
-                const dx = teX - tsX;
-                const dy = teY - tsY;
-                if (Math.max(Math.abs(dx), Math.abs(dy)) > 15) {
-                    if (Math.abs(dx) > Math.abs(dy)) sendCmd(dx > 0 ? 'RIGHT' : 'LEFT');
-                    else sendCmd(dy > 0 ? 'DOWN' : 'UP');
-                } else {
-                    const dir = calcDirection(teX, teY, e.target);
-                    if (dir) sendCmd(dir);
-                }
-            }
-        }, {passive: true});
-    }
-    </script>
-    """,
-    height=0,
-)
-
-st.markdown("#### Atalhos e Controles")
-col_a, col_b, col_v, col_c = st.columns(4)
-if col_a.button("🎨 Cor (A)", use_container_width=True):
-    st.session_state.color_idx = (st.session_state.color_idx + 1) % len(
-        SNAKE_PALETTES
-    )
-    st.rerun()
-if col_b.button("🔄 Reiniciar (B)", use_container_width=True):
-    novo_jogo()
-    st.rerun()
-if col_v.button("⏩ + Vel (V)", use_container_width=True):
-    st.session_state.speed_level = min(10, st.session_state.speed_level + 1)
-    st.rerun()
-if col_c.button("⏪ - Vel (C)", use_container_width=True):
-    st.session_state.speed_level = max(1, st.session_state.speed_level - 1)
-    st.rerun()
-
-if not st.session_state.game_over:
-    time.sleep(0.12)
-    st.rerun()
+            if (cmd === doc._snakeMouseState.lastDir && (now - doc._snakeMouseState.lastSent) < 250) return;
+            doc._snakeMouseState.lastDir =
