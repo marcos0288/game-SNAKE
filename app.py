@@ -29,7 +29,7 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 st.markdown('<div class="main-title">🐍 Labirinto das Cobrinhas</div>', unsafe_allow_html=True)
-st.markdown('<div class="subtitle">Setas: Mover | Tecla A: Trocar Cor | Tecla B: Reiniciar</div>', unsafe_allow_html=True)
+st.markdown('<div class="subtitle">Joystick / Setas: Mover | Tecla A: Trocar Cor | Tecla B: Reiniciar</div>', unsafe_allow_html=True)
 
 # Estado da sessão com Pandas para registrar dados do jogo
 if "historico" not in st.session_state:
@@ -41,9 +41,9 @@ if "historico" not in st.session_state:
 with st.sidebar:
     st.header("🎮 Controles")
     st.markdown("""
-    - **⬆️ ⬇️ ⬅️ ➡️**: Movimentar a cobrinha
-    - **A**: Trocar a cor da cobrinha
-    - **B**: Reiniciar o jogo imediatamente
+- **🕹️ Joystick Virtual** ou **⬆️ ⬇️ ⬅️ ➡️**: Movimentar a cobrinha
+- **Botão / Tecla A**: Trocar a cor da cobrinha
+- **Botão / Tecla B**: Reiniciar o jogo imediatamente
     """)
     st.divider()
     st.header("🍎 Frutas Variadas (1 pt cada)")
@@ -60,7 +60,7 @@ with st.sidebar:
     st.header("🎨 Paleta de Cores (Tecla A)")
     st.caption("Verde Esmeralda → Azul Neon → Roxo → Laranja → Rosa")
 
-# Componente HTML5/JS embutido no Streamlit com visual de labirinto 3D (sombras e relevo)
+# Componente HTML5/JS embutido no Streamlit com visual de labirinto 3D + Joystick
 game_html = """
 <!DOCTYPE html>
 <html lang="pt-BR">
@@ -77,9 +77,12 @@ game_html = """
     flex-direction: column;
     align-items: center;
     justify-content: center;
+    user-select: none;
+    -webkit-user-select: none;
   }
   .hud {
     width: 480px;
+    max-width: 100%;
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -109,6 +112,8 @@ game_html = """
     transform: rotateX(8deg);
     transition: transform 0.2s ease;
     outline: none;
+    max-width: 100%;
+    height: auto;
   }
   .overlay {
     position: absolute;
@@ -147,10 +152,97 @@ game_html = """
   }
   .btn-restart:hover { background: #27ae60; color: #fff; }
   .btn-restart:active { transform: translateY(3px); box-shadow: none; }
+
+  /* Painel do Controle / Joystick */
+  .controller {
+    width: 480px;
+    max-width: 100%;
+    margin-top: 18px;
+    padding: 14px 28px;
+    background: #1c212b;
+    border: 1px solid #2d3545;
+    border-radius: 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    box-shadow: 0 8px 20px rgba(0,0,0,0.45);
+  }
+
+  .joystick-base {
+    position: relative;
+    width: 112px;
+    height: 112px;
+    border-radius: 50%;
+    background: radial-gradient(circle at center, #141923 40%, #242b38 100%);
+    border: 3px solid #34495e;
+    box-shadow: inset 0 4px 12px rgba(0,0,0,0.7);
+    touch-action: none;
+    cursor: grab;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .joystick-base:active {
+    cursor: grabbing;
+  }
+  .joystick-stick {
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #4cd180, #1e8449);
+    border: 2px solid #2ecc71;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.6);
+    transform: translate(0px, 0px);
+    transition: transform 0.08s ease-out;
+    pointer-events: none;
+  }
+  .joystick-stick.dragging {
+    transition: none;
+  }
+
+  .action-buttons {
+    display: flex;
+    gap: 18px;
+    align-items: center;
+  }
+  .action-btn {
+    width: 58px;
+    height: 58px;
+    border-radius: 50%;
+    border: none;
+    color: #fff;
+    font-size: 1.2rem;
+    font-weight: bold;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.08s ease, box-shadow 0.08s ease;
+  }
+  .action-btn span {
+    font-size: 0.65rem;
+    font-weight: normal;
+    opacity: 0.9;
+  }
+  .btn-a {
+    background: #3498db;
+    box-shadow: 0 5px 0 #1f618d;
+  }
+  .btn-b {
+    background: #e74c3c;
+    box-shadow: 0 5px 0 #922b21;
+  }
+  .action-btn:active {
+    transform: translateY(4px);
+    box-shadow: 0 1px 0 rgba(0,0,0,0.5);
+  }
+
   .hint {
     margin-top: 12px;
     font-size: 0.85rem;
     color: #95a5a6;
+    text-align: center;
   }
 </style>
 </head>
@@ -171,7 +263,23 @@ game_html = """
   </div>
 </div>
 
-<div class="hint">Clique no tabuleiro se as teclas não responderem • Use <b>Setas</b>, <b>A</b> (cor) e <b>B</b> (reiniciar)</div>
+<div class="controller">
+  <div class="joystick-base" id="joystickBase" aria-label="Joystick direcional">
+    <div class="joystick-stick" id="joystickStick"></div>
+  </div>
+  <div class="action-buttons">
+    <button class="action-btn btn-a" id="btnA" title="Trocar Cor (A)">
+      A
+      <span>Cor</span>
+    </button>
+    <button class="action-btn btn-b" id="btnB" title="Reiniciar (B)">
+      B
+      <span>Reset</span>
+    </button>
+  </div>
+</div>
+
+<div class="hint">Arraste o <b>joystick</b> ou use as <b>Setas</b> • <b>A</b> (cor) e <b>B</b> (reiniciar)</div>
 
 <script>
   const canvas = document.getElementById("gameCanvas");
@@ -207,6 +315,16 @@ game_html = """
   let colorIndex = 0;
   let gameOver = false;
   let loopInterval;
+
+  function setDirection(dirX, dirY) {
+    if (dirX !== 0 && dx === 0) {
+      nextDx = dirX;
+      nextDy = 0;
+    } else if (dirY !== 0 && dy === 0) {
+      nextDx = 0;
+      nextDy = dirY;
+    }
+  }
 
   function isWall(x, y) {
     return WALLS.some(w => w.x === x && w.y === y);
@@ -360,6 +478,7 @@ game_html = """
     draw();
   }
 
+  // Controle por teclado
   window.addEventListener("keydown", (e) => {
     const key = e.key.toLowerCase();
 
@@ -367,13 +486,70 @@ game_html = """
       e.preventDefault();
     }
 
-    if (key === "arrowup" && dy === 0) { nextDx = 0; nextDy = -1; }
-    else if (key === "arrowdown" && dy === 0) { nextDx = 0; nextDy = 1; }
-    else if (key === "arrowleft" && dx === 0) { nextDx = -1; nextDy = 0; }
-    else if (key === "arrowright" && dx === 0) { nextDx = 1; nextDy = 0; }
-    else if (key === "a") { changeColor(); }
-    else if (key === "b") { resetGame(); }
+    if (key === "arrowup") setDirection(0, -1);
+    else if (key === "arrowdown") setDirection(0, 1);
+    else if (key === "arrowleft") setDirection(-1, 0);
+    else if (key === "arrowright") setDirection(1, 0);
+    else if (key === "a") changeColor();
+    else if (key === "b") resetGame();
   });
+
+  // Botões físicos A e B do controle
+  document.getElementById("btnA").addEventListener("click", changeColor);
+  document.getElementById("btnB").addEventListener("click", resetGame);
+
+  // Lógica do Joystick Virtual (funciona com mouse e touch via Pointer Events)
+  const joyBase = document.getElementById("joystickBase");
+  const joyStick = document.getElementById("joystickStick");
+  let isDragging = false;
+  let maxRadius = 32;
+
+  function handleJoystickMove(clientX, clientY) {
+    const rect = joyBase.getBoundingClientRect();
+    const centerX = rect.left + rect.width / 2;
+    const centerY = rect.top + rect.height / 2;
+
+    let deltaX = clientX - centerX;
+    let deltaY = clientY - centerY;
+    const distance = Math.hypot(deltaX, deltaY);
+
+    if (distance > maxRadius) {
+      deltaX = (deltaX / distance) * maxRadius;
+      deltaY = (deltaY / distance) * maxRadius;
+    }
+
+    joyStick.style.transform = `translate(${deltaX}px, ${deltaY}px)`;
+
+    // Zona morta mínima para evitar trocas acidentais
+    if (distance > 12) {
+      if (Math.abs(deltaX) > Math.abs(deltaY)) {
+        setDirection(deltaX > 0 ? 1 : -1, 0);
+      } else {
+        setDirection(0, deltaY > 0 ? 1 : -1);
+      }
+    }
+  }
+
+  function resetJoystick() {
+    isDragging = false;
+    joyStick.classList.remove("dragging");
+    joyStick.style.transform = "translate(0px, 0px)";
+  }
+
+  joyBase.addEventListener("pointerdown", (e) => {
+    isDragging = true;
+    joyStick.classList.add("dragging");
+    joyBase.setPointerCapture(e.pointerId);
+    handleJoystickMove(e.clientX, e.clientY);
+  });
+
+  joyBase.addEventListener("pointermove", (e) => {
+    if (!isDragging) return;
+    handleJoystickMove(e.clientX, e.clientY);
+  });
+
+  joyBase.addEventListener("pointerup", resetJoystick);
+  joyBase.addEventListener("pointercancel", resetJoystick);
 
   // Inicia o jogo automaticamente
   resetGame();
@@ -382,5 +558,5 @@ game_html = """
 </html>
 """
 
-# Renderiza o jogo dentro da página Streamlit
-components.html(game_html, height=620)
+# Renderiza o jogo dentro da página Streamlit (altura ajustada para incluir o joystick)
+components.html(game_html, height=760)
