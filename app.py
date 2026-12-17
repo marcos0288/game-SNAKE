@@ -1,3 +1,21 @@
+Aqui está a versão atualizada do arquivo único (`app.py`), ajustada exatamente para os novos requisitos:
+
+* **Movimento:** pelo **cursor do mouse** (basta passar o mouse sobre o tabuleiro na direção desejada em relação ao centro) ou **screen touch** (arrastar/deslizar o dedo ou tocar na tela).
+* **Atalhos de teclado sem conflito:**
+* **`A`** → Trocar a cor da cobrinha
+* **`B`** → Reiniciar o jogo
+* **`V`** → Aumentar a velocidade em 1 nível
+* **`C`** → Reduzir a velocidade em 1 nível
+
+
+
+Como o código é hospedado no GitHub (ex.: *Streamlit Community Cloud*), o **pygame-ce** continua operando em modo *headless* (`SDL_VIDEODRIVER="dummy"`), desenhando todo o labirinto, as frutas variadas e a cobrinha diretamente em memória e exibindo em tempo real na interface do **Streamlit**.
+
+---
+
+### Código Completo (`app.py`)
+
+```python
 import os
 import random
 import time
@@ -10,6 +28,7 @@ os.environ["SDL_VIDEODRIVER"] = "dummy"
 import pygame
 import streamlit as st
 import streamlit.components.v1 as components
+from PIL import Image
 
 # ==========================================
 # CONFIGURAÇÕES GERAIS E CONSTANTES
@@ -42,7 +61,6 @@ FRUITS = [
     ((236, 72, 153), (34, 197, 94), "Morango"),
 ]
 
-# Paredes do labirinto (coordenadas em grid)
 def gerar_paredes():
     paredes = set()
     # Barreiras internas formando corredores de labirinto
@@ -69,6 +87,13 @@ def init_pygame():
 
 SURFACE = init_pygame()
 
+def spawn_fruit(snake):
+    ocupado = set(snake) | WALLS
+    livres = [(x, y) for x in range(GRID_W) for y in range(GRID_H) if (x, y) not in ocupado]
+    pos = random.choice(livres) if livres else (0, 0)
+    info = random.choice(FRUITS)
+    return pos, info
+
 def novo_jogo():
     cx, cy = GRID_W // 2, GRID_H // 2
     st.session_state.snake = [(cx, cy), (cx - 1, cy), (cx - 2, cy)]
@@ -81,13 +106,6 @@ def novo_jogo():
     st.session_state.last_tick = time.time()
     st.session_state.fruit_pos, st.session_state.fruit_info = spawn_fruit(st.session_state.snake)
 
-def spawn_fruit(snake):
-    ocupado = set(snake) | WALLS
-    livres = [(x, y) for x in range(GRID_W) for y in range(GRID_H) if (x, y) not in ocupado]
-    pos = random.choice(livres) if livres else (0, 0)
-    info = random.choice(FRUITS)
-    return pos, info
-
 if "snake" not in st.session_state:
     novo_jogo()
 
@@ -95,7 +113,7 @@ if "snake" not in st.session_state:
 # RENDERIZAÇÃO COM PYGAME-CE
 # ==========================================
 def render_frame():
-    SURFACE.fill((15, 23, 42))  # Fundo slate escuro
+    SURFACE.fill((15, 23, 42))  # Fundo escuro
 
     # Grade sutil
     for x in range(0, WIDTH, CELL_SIZE):
@@ -114,7 +132,6 @@ def render_frame():
     cor_fruta, cor_folha, _ = st.session_state.fruit_info
     center = (fx * CELL_SIZE + CELL_SIZE // 2, fy * CELL_SIZE + CELL_SIZE // 2)
     pygame.draw.circle(SURFACE, cor_fruta, center, CELL_SIZE // 2 - 4)
-    # Folhinha / detalhe no topo
     pygame.draw.circle(SURFACE, cor_folha, (center[0] + 4, center[1] - 7), 4)
 
     # Cobrinha
@@ -137,7 +154,6 @@ def render_frame():
 
     # Converte o Surface do Pygame-CE para Base64 PNG em memória
     raw_bytes = pygame.image.tostring(SURFACE, "RGB")
-    from PIL import Image
     img = Image.frombytes("RGB", (WIDTH, HEIGHT), raw_bytes)
     buf = io.BytesIO()
     img.save(buf, format="PNG")
@@ -166,7 +182,7 @@ def step_game():
 
     st.session_state.snake.insert(0, nova_cabeca)
 
-    # Verifica se comeu a fruta
+    # Verifica se comeu a fruta (1 ponto por fruta)
     if nova_cabeca == st.session_state.fruit_pos:
         st.session_state.score += 1
         st.session_state.fruit_pos, st.session_state.fruit_info = spawn_fruit(st.session_state.snake)
@@ -191,7 +207,7 @@ c2.metric("⚡ Velocidade", f"Nível {st.session_state.speed_level}")
 c3.metric("🎨 Cor", SNAKE_PALETTES[st.session_state.color_idx]["nome"])
 c4.metric("🍎 Fruta", st.session_state.fruit_info[2])
 
-# Captura de comandos via query_params (vindo do JS para teclado, mouse e touch)
+# Captura de comandos via query_params (vindo do JS para cursor do mouse, touch e teclas A, B, V, C)
 params = st.query_params
 if "cmd" in params:
     cmd = params["cmd"]
@@ -205,12 +221,12 @@ if "cmd" in params:
         set_direction(1, 0)
     elif cmd == "A":
         st.session_state.color_idx = (st.session_state.color_idx + 1) % len(SNAKE_PALETTES)
+    elif cmd == "B":
+        novo_jogo()
     elif cmd == "V":
         st.session_state.speed_level = min(10, st.session_state.speed_level + 1)
-    elif cmd == "B":
+    elif cmd == "C":
         st.session_state.speed_level = max(1, st.session_state.speed_level - 1)
-    elif cmd == "R":
-        novo_jogo()
     st.query_params.clear()
 
 # Avança um tick se estiver em jogo
@@ -226,64 +242,85 @@ img_b64 = render_frame()
 
 if st.session_state.game_over:
     st.error("🏁 **Fim de Jogo!** A cobrinha colidiu.")
-    if st.button("🔄 Reiniciar Jogo", use_container_width=True, type="primary"):
+    if st.button("🔄 Reiniciar Jogo (B)", use_container_width=True, type="primary"):
         novo_jogo()
         st.rerun()
 
-# Exibe o tabuleiro com listener nativo para Teclado, Clique do Mouse e Touch (Swipe/Tap)
+# Exibe o tabuleiro com suporte a cursor do mouse e screen touch
 st.markdown(
     f"""
     <div style="display:flex; justify-content:center; margin: 10px 0;">
         <img id="game-board" src="data:image/png;base64,{img_b64}"
-             style="border-radius:12px; border:3px solid #334155; max-width:100%; cursor:pointer; touch-action:none;" />
+             style="border-radius:12px; border:3px solid #334155; max-width:100%; cursor:crosshair; touch-action:none;" />
     </div>
+    <p style="text-align:center; font-size:0.85rem; color:#94a3b8;">
+        Mova o <b>cursor do mouse</b> ou deslize o dedo (<b>screen touch</b>) sobre o tabuleiro para guiar a cobrinha.
+    </p>
     """,
     unsafe_allow_html=True,
 )
 
-# Script JS invisível para capturar Teclas (Setas, A, V, B, R), Clique no canvas e Touch/Swipe
+# Script JS invisível para capturar Teclas (A, B, V, C), Cursor do Mouse (mousemove/click) e Touch/Swipe
 components.html(
     """
     <script>
     const doc = window.parent.document;
 
+    if (!doc._snakeState) {
+        doc._snakeState = { lastDir: '', lastSent: 0 };
+    }
+
     function sendCmd(cmd) {
+        const now = Date.now();
+        // Throttle para evitar excesso de requisições ao mover o cursor
+        if (['UP', 'DOWN', 'LEFT', 'RIGHT'].includes(cmd)) {
+            if (cmd === doc._snakeState.lastDir && (now - doc._snakeState.lastSent) < 250) return;
+            doc._snakeState.lastDir = cmd;
+            doc._snakeState.lastSent = now;
+        }
         const url = new URL(window.parent.location.href);
         url.searchParams.set('cmd', cmd);
         window.parent.history.replaceState({}, '', url);
-        // Força o Streamlit a notar a interação via clique no botão oculto ou reload suave
         window.parent.location.href = url.toString();
     }
 
-    // Evita múltiplos listeners após reruns
+    function calcDirection(clientX, clientY, target) {
+        const rect = target.getBoundingClientRect();
+        const dx = (clientX - rect.left) - rect.width / 2;
+        const dy = (clientY - rect.top) - rect.height / 2;
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < 25) return null;
+        if (Math.abs(dx) > Math.abs(dy)) return dx > 0 ? 'RIGHT' : 'LEFT';
+        return dy > 0 ? 'DOWN' : 'UP';
+    }
+
     if (!doc._snakeListenersAdded) {
         doc._snakeListenersAdded = true;
 
-        // 1. Teclado
+        // 1. Teclas: A (cor), B (reiniciar), V (+velocidade), C (-velocidade)
         doc.addEventListener('keydown', (e) => {
-            const k = e.key;
-            if (k === 'ArrowUp') { e.preventDefault(); sendCmd('UP'); }
-            else if (k === 'ArrowDown') { e.preventDefault(); sendCmd('DOWN'); }
-            else if (k === 'ArrowLeft') { e.preventDefault(); sendCmd('LEFT'); }
-            else if (k === 'ArrowRight') { e.preventDefault(); sendCmd('RIGHT'); }
-            else if (k.toLowerCase() === 'a') sendCmd('A');
-            else if (k.toLowerCase() === 'v') sendCmd('V');
-            else if (k.toLowerCase() === 'b') sendCmd('B');
-            else if (k.toLowerCase() === 'r') sendCmd('R');
+            const k = e.key.toLowerCase();
+            if (k === 'a') sendCmd('A');
+            else if (k === 'b') sendCmd('B');
+            else if (k === 'v') sendCmd('V');
+            else if (k === 'c') sendCmd('C');
         });
 
-        // 2. Clique do Mouse (direção relativa ao centro da imagem)
-        doc.addEventListener('click', (e) => {
+        // 2. Cursor do mouse (movimento sobre o tabuleiro ou clique)
+        doc.addEventListener('mousemove', (e) => {
             if (e.target && e.target.id === 'game-board') {
-                const rect = e.target.getBoundingClientRect();
-                const dx = (e.clientX - rect.left) - rect.width / 2;
-                const dy = (e.clientY - rect.top) - rect.height / 2;
-                if (Math.abs(dx) > Math.abs(dy)) sendCmd(dx > 0 ? 'RIGHT' : 'LEFT');
-                else sendCmd(dy > 0 ? 'DOWN' : 'UP');
+                const dir = calcDirection(e.clientX, e.clientY, e.target);
+                if (dir) sendCmd(dir);
             }
         });
 
-        // 3. Touch / Swipe para celulares
+        doc.addEventListener('click', (e) => {
+            if (e.target && e.target.id === 'game-board') {
+                const dir = calcDirection(e.clientX, e.clientY, e.target);
+                if (dir) sendCmd(dir);
+            }
+        });
+
+        // 3. Screen Touch / Swipe para celulares e tablets
         let tsX = 0, tsY = 0;
         doc.addEventListener('touchstart', (e) => {
             if (e.target && e.target.id === 'game-board') {
@@ -301,6 +338,9 @@ components.html(
                 if (Math.max(Math.abs(dx), Math.abs(dy)) > 15) {
                     if (Math.abs(dx) > Math.abs(dy)) sendCmd(dx > 0 ? 'RIGHT' : 'LEFT');
                     else sendCmd(dy > 0 ? 'DOWN' : 'UP');
+                } else {
+                    const dir = calcDirection(teX, teY, e.target);
+                    if (dir) sendCmd(dir);
                 }
             }
         }, {passive: true});
@@ -310,40 +350,25 @@ components.html(
     height=0,
 )
 
-# Controles em tela (Apoio para Touch / Mouse)
-st.markdown("#### Controles Rápidos")
-col_a, col_v, col_b, col_r = st.columns(4)
+# Controles em tela (apoio rápido para mouse e touch)
+st.markdown("#### Atalhos e Controles")
+col_a, col_b, col_v, col_c = st.columns(4)
 if col_a.button("🎨 Cor (A)", use_container_width=True):
     st.session_state.color_idx = (st.session_state.color_idx + 1) % len(SNAKE_PALETTES)
+    st.rerun()
+if col_b.button("🔄 Reiniciar (B)", use_container_width=True):
+    novo_jogo()
     st.rerun()
 if col_v.button("⏩ + Vel (V)", use_container_width=True):
     st.session_state.speed_level = min(10, st.session_state.speed_level + 1)
     st.rerun()
-if col_b.button("⏪ - Vel (B)", use_container_width=True):
+if col_c.button("⏪ - Vel (C)", use_container_width=True):
     st.session_state.speed_level = max(1, st.session_state.speed_level - 1)
-    st.rerun()
-if col_r.button("🔄 Reiniciar (R)", use_container_width=True):
-    novo_jogo()
-    st.rerun()
-
-# D-Pad para facilitar em dispositivos touch
-_, mid_up, _ = st.columns([2, 1, 2])
-if mid_up.button("⬆️", use_container_width=True):
-    set_direction(0, -1)
-    st.rerun()
-
-l_col, d_col, r_col = st.columns([2, 1, 2])
-if l_col.button("⬅️", use_container_width=True):
-    set_direction(-1, 0)
-    st.rerun()
-if d_col.button("⬇️", use_container_width=True):
-    set_direction(0, 1)
-    st.rerun()
-if r_col.button("➡️", use_container_width=True):
-    set_direction(1, 0)
     st.rerun()
 
 # Loop automático do Streamlit enquanto o jogo estiver ativo
 if not st.session_state.game_over:
     time.sleep(0.12)
     st.rerun()
+
+```
