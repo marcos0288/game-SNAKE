@@ -44,15 +44,16 @@ with st.sidebar:
 - **🕹️ Joystick Virtual (8 direções)** ou **⬆️ ⬇️ ⬅️ ➡️**: Movimentar a cobrinha (inclui diagonais pelo joystick)
 - **Botão / Tecla A**: Trocar a cor da cobrinha
 - **Botão / Tecla B**: Reiniciar o jogo imediatamente
+- **⚡ Velocidade Gradual**: Começa lento (Nível 1) e sobe +1 nível a cada fruta
     """)
     st.divider()
     st.header("🍎 Frutas Variadas (1 pt cada)")
     df_frutas = pd.DataFrame([
-        {"Fruta": "🍎 Maçã", "Pontos": 1, "Efeito": "Cresce +1"},
-        {"Fruta": "🍌 Banana", "Pontos": 1, "Efeito": "Cresce +1"},
-        {"Fruta": "🍇 Uva", "Pontos": 1, "Efeito": "Cresce +1"},
-        {"Fruta": "🍓 Morango", "Pontos": 1, "Efeito": "Cresce +1"},
-        {"Fruta": "🍊 Laranja", "Pontos": 1, "Efeito": "Cresce +1"},
+        {"Fruta": "🍎 Maçã", "Pontos": 1, "Efeito": "Cresce +1 e +1 Nível"},
+        {"Fruta": "🍌 Banana", "Pontos": 1, "Efeito": "Cresce +1 e +1 Nível"},
+        {"Fruta": "🍇 Uva", "Pontos": 1, "Efeito": "Cresce +1 e +1 Nível"},
+        {"Fruta": "🍓 Morango", "Pontos": 1, "Efeito": "Cresce +1 e +1 Nível"},
+        {"Fruta": "🍊 Laranja", "Pontos": 1, "Efeito": "Cresce +1 e +1 Nível"},
     ])
     st.dataframe(df_frutas, hide_index=True, use_container_width=True)
 
@@ -60,7 +61,7 @@ with st.sidebar:
     st.header("🎨 Paleta de Cores (Tecla A)")
     st.caption("Verde Esmeralda → Azul Neon → Roxo → Laranja → Rosa")
 
-# Componente HTML5/JS embutido no Streamlit com tela maior, visual 3D e movimentação em 8 direções
+# Componente HTML5/JS embutido no Streamlit com tela maior, visual 3D, 8 direções e velocidade gradual
 game_html = """
 <!DOCTYPE html>
 <html lang="pt-BR">
@@ -92,8 +93,19 @@ game_html = """
     margin-bottom: 14px;
     border: 1px solid #2d3545;
     box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+    gap: 10px;
+    flex-wrap: wrap;
   }
-  .score-box { font-size: 1.25rem; font-weight: bold; color: #2ecc71; }
+  .score-box { font-size: 1.2rem; font-weight: bold; color: #2ecc71; }
+  .level-badge {
+    font-size: 0.95rem;
+    font-weight: bold;
+    padding: 4px 12px;
+    border-radius: 20px;
+    background: #1f3a2d;
+    color: #58d68d;
+    border: 1px solid #2ecc7155;
+  }
   .color-badge {
     font-size: 0.95rem;
     padding: 4px 12px;
@@ -135,8 +147,13 @@ game_html = """
   }
   .overlay p {
     font-size: 1.25rem;
-    margin: 0 0 20px 0;
+    margin: 0 0 8px 0;
     color: #ecf0f1;
+  }
+  .overlay .final-level {
+    font-size: 1rem;
+    color: #58d68d;
+    margin-bottom: 20px;
   }
   .btn-restart {
     background: #2ecc71;
@@ -250,6 +267,7 @@ game_html = """
 
 <div class="hud">
   <div class="score-box">Placar: <span id="score">0</span></div>
+  <div class="level-badge">Velocidade: Nível <span id="level">1</span></div>
   <div class="color-badge" id="colorName">Cor: Verde</div>
   <div style="font-size: 0.95rem; color: #bdc3c7;">Recorde: <span id="highScore">0</span></div>
 </div>
@@ -259,6 +277,7 @@ game_html = """
   <div class="overlay" id="gameOverOverlay">
     <h2>Fim de Jogo!</h2>
     <p>Placar Final: <strong id="finalScore">0</strong></p>
+    <div class="final-level">Velocidade alcançada: Nível <strong id="finalLevel">1</strong></div>
     <button class="btn-restart" onclick="resetGame()">🔄 Reiniciar Jogo (B)</button>
   </div>
 </div>
@@ -285,6 +304,8 @@ game_html = """
   const canvas = document.getElementById("gameCanvas");
   const ctx = canvas.getContext("2d");
   const scoreEl = document.getElementById("score");
+  const levelEl = document.getElementById("level");
+  const finalLevelEl = document.getElementById("finalLevel");
   const highScoreEl = document.getElementById("highScore");
   const finalScoreEl = document.getElementById("finalScore");
   const colorNameEl = document.getElementById("colorName");
@@ -292,6 +313,11 @@ game_html = """
 
   const GRID = 24;
   const TILE = canvas.width / GRID;
+
+  // Configuração de velocidade gradual (começa lento no nível 1)
+  const BASE_DELAY_MS = 230; // Intervalo inicial maior = movimento mais lento
+  const MIN_DELAY_MS = 55;   // Limite mínimo de intervalo para manter o jogo jogável
+  const STEP_MS_PER_LEVEL = 6; // Redução gradual por nível ganho
 
   const COLORS = [
     { name: "Verde", head: "#2ecc71", body: "#27ae60", border: "#1e8449" },
@@ -311,10 +337,22 @@ game_html = """
     {x: 16, y: 18}, {x: 17, y: 18}, {x: 18, y: 18}
   ];
 
-  let snake, dx, dy, nextDx, nextDy, fruit, score, highScore = 0;
+  let snake, dx, dy, nextDx, nextDy, fruit, score, level, highScore = 0;
   let colorIndex = 0;
   let gameOver = false;
   let loopInterval;
+
+  function getDelayForLevel(currentLevel) {
+    const calculated = BASE_DELAY_MS - (currentLevel - 1) * STEP_MS_PER_LEVEL;
+    return Math.max(MIN_DELAY_MS, calculated);
+  }
+
+  function applySpeedLoop() {
+    if (loopInterval) clearInterval(loopInterval);
+    if (!gameOver) {
+      loopInterval = setInterval(gameLoop, getDelayForLevel(level));
+    }
+  }
 
   // Permite 8 direções (dx, dy em {-1, 0, 1}), evitando reversão direta de 180°
   function setDirection(dirX, dirY) {
@@ -354,12 +392,13 @@ game_html = """
     dx = 1; dy = 0;
     nextDx = 1; nextDy = 0;
     score = 0;
+    level = 1;
     gameOver = false;
     scoreEl.textContent = score;
+    levelEl.textContent = level;
     overlay.style.display = "none";
     spawnFruit();
-    if (loopInterval) clearInterval(loopInterval);
-    loopInterval = setInterval(gameLoop, 130);
+    applySpeedLoop();
     canvas.focus();
     draw();
   }
@@ -378,6 +417,7 @@ game_html = """
       highScoreEl.textContent = highScore;
     }
     finalScoreEl.textContent = score;
+    finalLevelEl.textContent = level;
     overlay.style.display = "flex";
   }
 
@@ -405,7 +445,10 @@ game_html = """
 
     if (head.x === fruit.x && head.y === fruit.y) {
       score += 1;
+      level += 1; // Sobe exatamente +1 nível de velocidade a cada fruta
       scoreEl.textContent = score;
+      levelEl.textContent = level;
+      applySpeedLoop();
       spawnFruit();
     } else {
       snake.pop();
@@ -478,7 +521,7 @@ game_html = """
     draw();
   }
 
-  // Controle por teclado (setas + diagonais combinadas com Shift/WASD)
+  // Controle por teclado (setas + diagonais combinadas com Q/E/Z/C)
   window.addEventListener("keydown", (e) => {
     const key = e.key.toLowerCase();
 
@@ -490,10 +533,10 @@ game_html = """
     else if (key === "arrowdown") setDirection(0, 1);
     else if (key === "arrowleft") setDirection(-1, 0);
     else if (key === "arrowright") setDirection(1, 0);
-    else if (key === "q") setDirection(-1, -1); // Diagonal superior esquerda
-    else if (key === "e") setDirection(1, -1);  // Diagonal superior direita
-    else if (key === "z") setDirection(-1, 1);  // Diagonal inferior esquerda
-    else if (key === "c") setDirection(1, 1);   // Diagonal inferior direita
+    else if (key === "q") setDirection(-1, -1);
+    else if (key === "e") setDirection(1, -1);
+    else if (key === "z") setDirection(-1, 1);
+    else if (key === "c") setDirection(1, 1);
     else if (key === "a") changeColor();
     else if (key === "b") resetGame();
   });
@@ -525,20 +568,19 @@ game_html = """
     joyStick.style.transform = `translate(${deltaX}px, ${deltaY}px)`;
 
     if (distance > 12) {
-      // Ângulo em graus: 0° = direita, 90° = baixo, ±180° = esquerda, -90° = cima
       const angleDeg = (Math.atan2(deltaY, deltaX) * 180) / Math.PI;
       const sector = Math.round(angleDeg / 45);
 
       const directionMap = {
-        0:  [1, 0],   // Direita (→)
-        1:  [1, 1],   // Diagonal inferior direita (↘)
-        2:  [0, 1],   // Baixo (↓)
-        3:  [-1, 1],  // Diagonal inferior esquerda (↙)
-        4:  [-1, 0],  // Esquerda (←)
-        "-4": [-1, 0],// Esquerda (←)
-        "-3": [-1, -1],// Diagonal superior esquerda (↖)
-        "-2": [0, -1],// Cima (↑)
-        "-1": [1, -1] // Diagonal superior direita (↗)
+        0:  [1, 0],
+        1:  [1, 1],
+        2:  [0, 1],
+        3:  [-1, 1],
+        4:  [-1, 0],
+        "-4": [-1, 0],
+        "-3": [-1, -1],
+        "-2": [0, -1],
+        "-1": [1, -1]
       };
 
       const chosen = directionMap[sector];
